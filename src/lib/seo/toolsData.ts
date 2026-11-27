@@ -669,7 +669,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
       },
     ],
     features: ['Interactive visual drag-and-drop', 'Real-time thumbnail preview', '100% In-Browser'],
-    isAvailable: false,
+    isAvailable: true,
   },
 
   'remove-pages': {
@@ -700,7 +700,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
       },
     ],
     features: ['Visual thumbnail selector', 'One-click deletion', 'Safe local processing'],
-    isAvailable: false,
+    isAvailable: true,
   },
 
   'pdf-to-jpg': {
@@ -876,7 +876,7 @@ export const TOOLS: Record<string, ToolDefinition> = {
       },
     ],
     features: ['Vector canvas smoothing', 'Touch & stylus support', 'Zero server storage'],
-    isAvailable: false,
+    isAvailable: true,
   },
 };
 

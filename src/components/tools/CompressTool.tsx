@@ -5,6 +5,7 @@ import { Minimize2, Download, Loader2, RefreshCw, Sparkles } from 'lucide-react'
 import { FileDropzone, UploadedPdfMeta } from '@/components/common/FileDropzone';
 import { compressPdf, downloadBlob, formatBytes } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 export function CompressTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
@@ -47,6 +48,8 @@ export function CompressTool() {
     setResultBlob(null);
     setError(null);
   };
+
+  useSubmitShortcut(Boolean(activeFile && !isProcessing && !resultBlob), handleCompress);
 
   const calculateSavings = () => {
     if (!activeFile || !resultBlob) return null;

@@ -65,6 +65,7 @@ export function SignPdfTool() {
 
   // canvas refs
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const previewContainerRef = useRef<HTMLDivElement | null>(null);
   const [isDrawing, setIsDrawing] = useState(false);
   const [hasDrawn, setHasDrawn] = useState(false);
   const lastPointRef = useRef<{ x: number; y: number } | null>(null);
@@ -109,16 +110,25 @@ export function SignPdfTool() {
   };
 
   // draw handlers
-  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
+  const getCanvasPoint = (
+    canvas: HTMLCanvasElement,
+    e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>
+  ) => {
     const rect = canvas.getBoundingClientRect();
     const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
     const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
-    const x = clientX - rect.left;
-    const y = clientY - rect.top;
+    const scaleX = rect.width > 0 ? canvas.width / rect.width : 1;
+    const scaleY = rect.height > 0 ? canvas.height / rect.height : 1;
+    return {
+      x: (clientX - rect.left) * scaleX,
+      y: (clientY - rect.top) * scaleY,
+    };
+  };
 
-    lastPointRef.current = { x, y };
+  const startDrawing = (e: React.MouseEvent<HTMLCanvasElement> | React.TouchEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    lastPointRef.current = getCanvasPoint(canvas, e);
     setIsDrawing(true);
     setHasDrawn(true);
   };
@@ -130,11 +140,7 @@ export function SignPdfTool() {
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
 
-    const rect = canvas.getBoundingClientRect();
-    const clientX = 'touches' in e ? e.touches[0].clientX : e.clientX;
-    const clientY = 'touches' in e ? e.touches[0].clientY : e.clientY;
-    const currentX = clientX - rect.left;
-    const currentY = clientY - rect.top;
+    const { x: currentX, y: currentY } = getCanvasPoint(canvas, e);
 
     ctx.strokeStyle = penColor;
     ctx.lineWidth = penWidth;
@@ -239,7 +245,7 @@ export function SignPdfTool() {
 
   // place signature
   const handlePlaceSignature = (targetAllPages = false) => {
-    if (!activeSignatureUrl) return;
+    if (!activeSignatureUrl || !currentPage) return;
 
     const newPlacements: PlacedSignature[] = [];
     const targetPageNumbers = targetAllPages
@@ -263,26 +269,30 @@ export function SignPdfTool() {
   };
 
   // drag placement
-  const handleMouseDownOnSig = (e: React.MouseEvent, id: string) => {
-    e.stopPropagation();
+  const startDragAt = (clientX: number, clientY: number, id: string) => {
     setSelectedPlacementId(id);
     setIsDragging(true);
-
-    const sig = placements.find((p) => p.id === id);
-    if (!sig) return;
-
-    setDragOffset({
-      x: e.clientX,
-      y: e.clientY,
-    });
+    setDragOffset({ x: clientX, y: clientY });
   };
 
-  const handleMouseMovePreview = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (!isDragging || !selectedPlacementId) return;
+  const handleMouseDownOnSig = (e: React.MouseEvent, id: string) => {
+    e.stopPropagation();
+    startDragAt(e.clientX, e.clientY, id);
+  };
 
-    const previewContainer = e.currentTarget.getBoundingClientRect();
-    const deltaX = (e.clientX - dragOffset.x) / previewContainer.width;
-    const deltaY = (e.clientY - dragOffset.y) / previewContainer.height;
+  const handleTouchStartOnSig = (e: React.TouchEvent, id: string) => {
+    e.stopPropagation();
+    const touch = e.touches[0];
+    if (touch) startDragAt(touch.clientX, touch.clientY, id);
+  };
+
+  const moveDragTo = (clientX: number, clientY: number) => {
+    if (!isDragging || !selectedPlacementId) return;
+    const rect = previewContainerRef.current?.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return;
+
+    const deltaX = (clientX - dragOffset.x) / rect.width;
+    const deltaY = (clientY - dragOffset.y) / rect.height;
 
     setPlacements((prev) =>
       prev.map((sig) => {
@@ -293,10 +303,16 @@ export function SignPdfTool() {
       })
     );
 
-    setDragOffset({
-      x: e.clientX,
-      y: e.clientY,
-    });
+    setDragOffset({ x: clientX, y: clientY });
+  };
+
+  const handleMouseMovePreview = (e: React.MouseEvent<HTMLDivElement>) => {
+    moveDragTo(e.clientX, e.clientY);
+  };
+
+  const handleTouchMovePreview = (e: React.TouchEvent<HTMLDivElement>) => {
+    const touch = e.touches[0];
+    if (touch) moveDragTo(touch.clientX, touch.clientY);
   };
 
   const handleMouseUpPreview = () => {
@@ -373,6 +389,8 @@ export function SignPdfTool() {
     setFiles([]);
     setPages([]);
     setPlacements([]);
+    setSelectedPlacementId(null);
+    setTypedName('');
     setResultBlob(null);
     setError(null);
     clearCanvas();
@@ -772,10 +790,16 @@ export function SignPdfTool() {
                 <div
                   onMouseMove={handleMouseMovePreview}
                   onMouseUp={handleMouseUpPreview}
+                  onMouseLeave={handleMouseUpPreview}
+                  onTouchMove={handleTouchMovePreview}
+                  onTouchEnd={handleMouseUpPreview}
                   className="relative w-full rounded-2xl bg-neutral-200 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800 flex items-center justify-center p-3 select-none overflow-hidden min-h-[500px]"
                 >
                   {currentPage && (
-                    <div className="relative inline-block max-w-full rounded-xl overflow-hidden shadow-2xl bg-white border border-neutral-200">
+                    <div
+                      ref={previewContainerRef}
+                      className="relative inline-block max-w-full rounded-xl overflow-hidden shadow-2xl bg-white border border-neutral-200"
+                    >
                       {/* Document Page Canvas Image */}
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -789,6 +813,7 @@ export function SignPdfTool() {
                         <div
                           key={sig.id}
                           onMouseDown={(e) => handleMouseDownOnSig(e, sig.id)}
+                          onTouchStart={(e) => handleTouchStartOnSig(e, sig.id)}
                           style={{
                             left: `${sig.normX * 100}%`,
                             top: `${sig.normY * 100}%`,

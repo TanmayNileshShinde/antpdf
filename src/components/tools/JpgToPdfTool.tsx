@@ -5,6 +5,7 @@ import { Images, Download, Loader2, RefreshCw, Sparkles, Sliders } from 'lucide-
 import { FileDropzone, UploadedPdfMeta } from '@/components/common/FileDropzone';
 import { convertImagesToPdf, downloadBlob, formatBytes } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 export function JpgToPdfTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
@@ -54,6 +55,8 @@ export function JpgToPdfTool() {
     setResultBlob(null);
     setError(null);
   };
+
+  useSubmitShortcut(Boolean(files.length > 0 && !isProcessing && !resultBlob), handleConvert);
 
   return (
     <div className="w-full space-y-6">

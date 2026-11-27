@@ -24,6 +24,7 @@ import {
   PdfThumbnail,
 } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 interface PageCardItem {
   id: string;
@@ -200,6 +201,8 @@ export function OrganizeTool() {
     setResultBlob(null);
     setError(null);
   };
+
+  useSubmitShortcut(Boolean(pages.length > 0 && !isLoadingPages && !isProcessing && !resultBlob), handleExport);
 
   return (
     <div className="w-full space-y-6">

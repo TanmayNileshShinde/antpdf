@@ -5,6 +5,7 @@ import { Unlock, Eye, EyeOff, Download, Loader2, RefreshCw } from 'lucide-react'
 import { FileDropzone, UploadedPdfMeta } from '@/components/common/FileDropzone';
 import { unlockPdf, downloadBlob, formatBytes } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 export function UnlockTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
@@ -49,6 +50,8 @@ export function UnlockTool() {
     setResultBlob(null);
     setError(null);
   };
+
+  useSubmitShortcut(Boolean(activeFile && !isProcessing && !resultBlob), handleUnlock);
 
   return (
     <div className="w-full space-y-6">

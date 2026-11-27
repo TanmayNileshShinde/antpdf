@@ -5,6 +5,7 @@ import { FileCheck, Download, Loader2, RefreshCw, ShieldAlert } from 'lucide-rea
 import { FileDropzone, UploadedPdfMeta } from '@/components/common/FileDropzone';
 import { flattenPdf, downloadBlob, formatBytes } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 export function FlattenTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
@@ -46,6 +47,8 @@ export function FlattenTool() {
     setResultBlob(null);
     setError(null);
   };
+
+  useSubmitShortcut(Boolean(activeFile && !isProcessing && !resultBlob), handleFlatten);
 
   return (
     <div className="w-full space-y-6">

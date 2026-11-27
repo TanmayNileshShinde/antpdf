@@ -34,23 +34,41 @@ export function FileDropzone({
   const [isDragOver, setIsDragOver] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const matchesAcceptRule = (file: File, acceptRule: string): boolean => {
+    const tokens = acceptRule
+      .split(',')
+      .map((t) => t.trim().toLowerCase())
+      .filter(Boolean);
+    if (tokens.length === 0) return true;
+
+    const fileName = file.name.toLowerCase();
+    const mimeType = file.type.toLowerCase();
+
+    return tokens.some((token) => {
+      if (token.startsWith('.')) {
+        return fileName.endsWith(token);
+      }
+      if (token.endsWith('/*')) {
+        const prefix = token.slice(0, -1);
+        return mimeType.startsWith(prefix);
+      }
+      return mimeType === token;
+    });
+  };
+
   const processFiles = async (fileList: FileList | File[]) => {
     setErrorMsg(null);
     const newItems: UploadedPdfMeta[] = [];
 
     const incoming = Array.from(fileList);
     if (!multiple && incoming.length > 1) {
-      setErrorMsg('This tool processes one PDF file at a time.');
+      setErrorMsg('This tool processes one file at a time.');
       return;
     }
 
     for (const file of incoming) {
-      if (
-        accept.includes('.pdf') &&
-        !file.name.toLowerCase().endsWith('.pdf') &&
-        file.type !== 'application/pdf'
-      ) {
-        setErrorMsg(`"${file.name}" is not a valid PDF file.`);
+      if (!matchesAcceptRule(file, accept)) {
+        setErrorMsg(`"${file.name}" is not a supported file type for this tool.`);
         continue;
       }
 
@@ -125,9 +143,10 @@ export function FileDropzone({
           multiple={multiple}
           className="hidden"
           onChange={(e) => {
-            if (e.target.files) {
+            if (e.target.files && e.target.files.length > 0) {
               processFiles(e.target.files);
             }
+            e.target.value = '';
           }}
         />
 

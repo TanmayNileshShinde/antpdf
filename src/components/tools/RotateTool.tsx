@@ -3,8 +3,9 @@
 import React, { useState } from 'react';
 import { RotateCw, RotateCcw, Download, Loader2, RefreshCw } from 'lucide-react';
 import { FileDropzone, UploadedPdfMeta } from '@/components/common/FileDropzone';
-import { rotatePdf, downloadBlob, formatBytes } from '@/lib/pdf';
+import { rotatePdf, downloadBlob, formatBytes, parsePageRanges } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 export function RotateTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
@@ -26,11 +27,8 @@ export function RotateTool() {
     try {
       let pages: number[] | undefined = undefined;
       if (applyTo === 'custom') {
-        const parts = pageInput.split(/[,;\s]+/).filter(Boolean);
-        pages = parts.map((p) => parseInt(p, 10)).filter((p) => !isNaN(p) && p > 0);
-        if (pages.length === 0) {
-          throw new Error('Please specify at least one valid page number to rotate.');
-        }
+        const maxPages = activeFile.pageCount ?? Number.MAX_SAFE_INTEGER;
+        pages = parsePageRanges(pageInput, maxPages);
       }
 
       const rotated = await rotatePdf(activeFile.file, degrees, pages);
@@ -46,6 +44,8 @@ export function RotateTool() {
       setIsProcessing(false);
     }
   };
+
+  useSubmitShortcut(Boolean(activeFile && !isProcessing && !resultBlob), handleRotate);
 
   const handleDownload = () => {
     if (resultBlob) {

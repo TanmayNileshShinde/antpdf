@@ -78,11 +78,11 @@ export function BentoGrid() {
 
   const categories = [
     { id: 'all', label: 'All Studio Tools', count: ALL_TOOLS_LIST.length },
-    { id: 'organize', label: 'Organize', count: 5 },
-    { id: 'security', label: 'Security', count: 3 },
-    { id: 'optimize', label: 'Optimize', count: 2 },
-    { id: 'edit', label: 'Formatting', count: 2 },
-    { id: 'convert', label: 'Transcode', count: 6 },
+    { id: 'organize', label: 'Organize', count: ALL_TOOLS_LIST.filter((t) => t.category === 'organize').length },
+    { id: 'security', label: 'Security', count: ALL_TOOLS_LIST.filter((t) => t.category === 'security').length },
+    { id: 'optimize', label: 'Optimize', count: ALL_TOOLS_LIST.filter((t) => t.category === 'optimize').length },
+    { id: 'edit', label: 'Formatting', count: ALL_TOOLS_LIST.filter((t) => t.category === 'edit').length },
+    { id: 'convert', label: 'Transcode', count: ALL_TOOLS_LIST.filter((t) => t.category === 'convert').length },
   ];
 
   return (

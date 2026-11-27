@@ -5,6 +5,7 @@ import { Lock, Eye, EyeOff, Download, Loader2, RefreshCw, ShieldCheck } from 'lu
 import { FileDropzone, UploadedPdfMeta } from '@/components/common/FileDropzone';
 import { protectPdf, downloadBlob, formatBytes } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 export function ProtectTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
@@ -54,6 +55,8 @@ export function ProtectTool() {
     setResultBlob(null);
     setError(null);
   };
+
+  useSubmitShortcut(Boolean(activeFile && password.trim() && !isProcessing && !resultBlob), handleProtect);
 
   return (
     <div className="w-full space-y-6">

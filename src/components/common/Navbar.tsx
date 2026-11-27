@@ -84,7 +84,7 @@ export function Navbar() {
                         onClick={() => setIsToolsOpen(false)}
                         className="text-xs font-semibold text-indigo-500 hover:underline inline-flex items-center gap-1"
                       >
-                        Browse all 18 tools <Sparkles className="w-3 h-3" />
+                        Browse all {ALL_TOOLS_LIST.length} tools <Sparkles className="w-3 h-3" />
                       </Link>
                     </div>
                   </div>

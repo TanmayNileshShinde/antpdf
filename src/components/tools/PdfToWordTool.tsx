@@ -5,6 +5,7 @@ import { FileText, Download, Loader2, RefreshCw, Sparkles, FileCode } from 'luci
 import { FileDropzone, UploadedPdfMeta } from '@/components/common/FileDropzone';
 import { convertPdfToWord, downloadBlob, formatBytes } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 export function PdfToWordTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
@@ -54,6 +55,8 @@ export function PdfToWordTool() {
     setError(null);
     setSnippet('');
   };
+
+  useSubmitShortcut(Boolean(activeFile && !isProcessing && !resultBlob), handleConvert);
 
   return (
     <div className="w-full space-y-6">

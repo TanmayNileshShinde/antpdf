@@ -80,13 +80,13 @@ export default function HomePage() {
               <Zap className="w-4 h-4 fill-white" /> Launch Studio Tools
             </a>
 
-            <a
+            <Link
               href="/privacy"
               className="w-full sm:w-auto px-6 py-3.5 rounded-xl studio-surface hover:bg-slate-100 dark:hover:bg-white/5 text-slate-800 dark:text-slate-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-2 transition-all hover:-translate-y-0.5 shadow-xs"
             >
               <Shield className="w-4 h-4 text-emerald-500" />
               <span>Zero Knowledge Security</span>
-            </a>
+            </Link>
           </div>
 
           {/* Studio Telemetry Grid */}

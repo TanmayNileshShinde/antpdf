@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { FileImage, Download, Loader2, RefreshCw, Archive, Sparkles } from 'lucide-react';
 import { FileDropzone, UploadedPdfMeta } from '@/components/common/FileDropzone';
 import { convertPdfToImages, downloadBlob, formatBytes, RenderedPageImage } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 export function PdfToPngTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
@@ -15,6 +16,14 @@ export function PdfToPngTool() {
   const [error, setError] = useState<string | null>(null);
 
   const activeFile = files[0];
+
+  useEffect(() => {
+    return () => {
+      pages.forEach((p) => {
+        if (p.dataUrl.startsWith('blob:')) URL.revokeObjectURL(p.dataUrl);
+      });
+    };
+  }, [pages]);
 
   const handleConvert = async () => {
     if (!activeFile) return;
@@ -62,6 +71,8 @@ export function PdfToPngTool() {
     setZipBlob(null);
     setError(null);
   };
+
+  useSubmitShortcut(Boolean(activeFile && !isProcessing && pages.length === 0), handleConvert);
 
   return (
     <div className="w-full space-y-6">

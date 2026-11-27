@@ -5,6 +5,7 @@ import { Scissors, Download, Loader2, RefreshCw } from 'lucide-react';
 import { FileDropzone, UploadedPdfMeta } from '@/components/common/FileDropzone';
 import { splitPdf, downloadBlob, formatBytes } from '@/lib/pdf';
 import { triggerConfetti } from '@/lib/confetti';
+import { useSubmitShortcut } from '@/hooks/useSubmitShortcut';
 
 export function SplitTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
@@ -48,6 +49,8 @@ export function SplitTool() {
     setError(null);
     setRangeInput('1');
   };
+
+  useSubmitShortcut(Boolean(activeFile && rangeInput.trim() && !isProcessing && !resultBlob), handleSplit);
 
   return (
     <div className="w-full space-y-6">
