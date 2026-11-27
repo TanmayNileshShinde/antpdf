@@ -19,6 +19,9 @@ import {
   signPdf,
   parsePageRanges,
   formatBytes,
+  getPdfPageCount,
+  getPdfInfo,
+  uint8ArrayToBlob,
 } from '../src/lib/pdf';
 
 // Helper to create a test PDF File with N pages
@@ -105,17 +108,27 @@ describe('AnTPDF Core Client-Side Engine Tests', () => {
     const encryptedDoc = await PDFDocument.load(encryptedBuffer, { ignoreEncryption: true });
     expect(encryptedDoc.isEncrypted).toBe(true);
 
-    // unlock pdf
+    // unlock with wrong password should fail
     const protectedFile = new File([encryptedBuffer], 'protected.pdf', {
       type: 'application/pdf',
     });
+    await expect(unlockPdf(protectedFile, 'WrongPass')).rejects.toThrowError(
+      'Incorrect PDF password'
+    );
+
+    // unlock with valid password and verify readable content streams
     const unlockedBlob = await unlockPdf(protectedFile, 'AnTPDF_Secret_2026');
     const unlockedBuffer = await unlockedBlob.arrayBuffer();
 
-    // parse unlocked
     const unlockedDoc = await PDFDocument.load(unlockedBuffer);
     expect(unlockedDoc.getPageCount()).toBe(2);
     expect(unlockedDoc.isEncrypted).toBe(false);
+
+    const unlockedFile = new File([unlockedBuffer], 'unlocked.pdf', {
+      type: 'application/pdf',
+    });
+    const extracted = await convertPdfToWord(unlockedFile);
+    expect(extracted.extractedSnippet).toContain('Page 1 content');
   });
 
   it('stamps page numbers with custom formats and positions', async () => {
@@ -342,6 +355,53 @@ describe('AnTPDF Core Client-Side Engine Tests', () => {
         },
       ])
     ).rejects.toThrowError('Invalid page number 5. Document has 2 pages.');
+  });
+
+  it('rejects encrypted PDFs cleanly across modification tools', async () => {
+    const file = await createTestPdfFile('doc.pdf', 2);
+    const protectedBlob = await protectPdf(file, 'secret');
+    const protectedFile = new File([await protectedBlob.arrayBuffer()], 'locked.pdf', {
+      type: 'application/pdf',
+    });
+
+    await expect(mergePdfs([protectedFile])).rejects.toThrowError('password-protected');
+    await expect(splitPdf(protectedFile, '1')).rejects.toThrowError('password-protected');
+    await expect(compressPdf(protectedFile)).rejects.toThrowError('password-protected');
+  });
+
+  it('handles rotated pages and non-ASCII watermark validation safely', async () => {
+    const file = await createTestPdfFile('rotated.pdf', 1);
+    const rotatedBlob = await rotatePdf(file, 90, [1]);
+    const rotatedFile = new File([await rotatedBlob.arrayBuffer()], 'rotated.pdf', {
+      type: 'application/pdf',
+    });
+
+    const numbered = await addPageNumbers(rotatedFile, { position: 'bottom-right' });
+    const watermarked = await watermarkPdf(rotatedFile, 'DRAFT © 2026', { rotationDegrees: 45 });
+    expect((await PDFDocument.load(await numbered.arrayBuffer())).getPageCount()).toBe(1);
+    expect((await PDFDocument.load(await watermarked.arrayBuffer())).getPageCount()).toBe(1);
+
+    await expect(watermarkPdf(file, '🔒📜')).rejects.toThrowError('supported ASCII');
+    await expect(rotatePdf(file, 90, [99])).rejects.toThrowError('exceeds total document page count');
+  });
+
+  it('reads metadata via getPdfInfo/getPdfPageCount and handles misnamed PNG files', async () => {
+    const file = await createTestPdfFile('meta.pdf', 3);
+    expect(await getPdfPageCount(file)).toBe(3);
+    const info = await getPdfInfo(file);
+    expect(info.pageCount).toBe(3);
+    expect(info.isEncrypted).toBe(false);
+
+    const sampleBlob = uint8ArrayToBlob(new Uint8Array([1, 2, 3]), 'application/octet-stream');
+    expect(sampleBlob.type).toBe('application/octet-stream');
+
+    const pngBase64 =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+    const fakeJpg = new File([Buffer.from(pngBase64, 'base64')], 'photo.jpg', {
+      type: 'image/jpeg',
+    });
+    const imgPdf = await convertImagesToPdf([fakeJpg]);
+    expect((await PDFDocument.load(await imgPdf.arrayBuffer())).getPageCount()).toBe(1);
   });
 });
 

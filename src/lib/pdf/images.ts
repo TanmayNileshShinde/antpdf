@@ -1,5 +1,6 @@
 import { PDFDocument } from 'pdf-lib';
 import { uint8ArrayToBlob } from './helpers';
+import { getPdfJs, getPdfJsDocumentOptions } from './pdfjs';
 
 export interface ImagesToPdfOptions {
   pageSize?: 'A4' | 'Letter' | 'Fit';
@@ -21,6 +22,43 @@ export interface RenderedPageImage {
   height: number;
 }
 
+function detectImageFormat(bytes: Uint8Array): 'jpeg' | 'png' | 'other' {
+  if (bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xd8) {
+    return 'jpeg';
+  }
+  if (
+    bytes.length >= 4 &&
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47
+  ) {
+    return 'png';
+  }
+  return 'other';
+}
+
+async function embedImageWithFallback(doc: PDFDocument, file: File, bytes: Uint8Array) {
+  const detected = detectImageFormat(bytes);
+  try {
+    if (detected === 'jpeg') return await doc.embedJpg(bytes);
+    if (detected === 'png') return await doc.embedPng(bytes);
+  } catch {
+    // Fall through to canvas rasterization or format probing
+  }
+
+  if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const pngBytes = await rasterizeImageToPngBytes(file);
+    return doc.embedPng(pngBytes);
+  }
+
+  try {
+    return await doc.embedJpg(bytes);
+  } catch {
+    return await doc.embedPng(bytes);
+  }
+}
+
 /**
  * Converts multiple image files (JPG, PNG, WebP) into a single unified PDF document.
  */
@@ -39,27 +77,7 @@ export async function convertImagesToPdf(
   for (const file of files) {
     const arrayBuffer = await file.arrayBuffer();
     const bytes = new Uint8Array(arrayBuffer);
-
-    let embeddedImage;
-    const isJpg = file.type === 'image/jpeg' || /\.jpe?g$/i.test(file.name);
-    const isPng = file.type === 'image/png' || /\.png$/i.test(file.name);
-
-    if (isJpg) {
-      embeddedImage = await doc.embedJpg(bytes);
-    } else if (isPng) {
-      embeddedImage = await doc.embedPng(bytes);
-    } else {
-      if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-        const pngBytes = await rasterizeImageToPngBytes(file);
-        embeddedImage = await doc.embedPng(pngBytes);
-      } else {
-        try {
-          embeddedImage = await doc.embedJpg(bytes);
-        } catch {
-          embeddedImage = await doc.embedPng(bytes);
-        }
-      }
-    }
+    const embeddedImage = await embedImageWithFallback(doc, file, bytes);
 
     const imgWidth = embeddedImage.width;
     const imgHeight = embeddedImage.height;
@@ -73,10 +91,6 @@ export async function convertImagesToPdf(
     } else if (pageSizeOption === 'Letter') {
       pageWidth = 612;
       pageHeight = 792;
-    } else {
-      // iso a4
-      pageWidth = 595.28;
-      pageHeight = 841.89;
     }
 
     if (
@@ -128,11 +142,12 @@ export async function convertPdfToImages(
   options?: PdfToImagesOptions
 ): Promise<{ pages: RenderedPageImage[]; zipBlob: Blob }> {
   const arrayBuffer = await file.arrayBuffer();
-  const pdfjsLib = await import('pdfjs-dist/build/pdf.js');
+  const pdfjsLib = await getPdfJs();
 
   const loadingTask = pdfjsLib.getDocument({
     data: new Uint8Array(arrayBuffer),
     disableFontFace: true,
+    ...getPdfJsDocumentOptions(),
   });
 
   const pdfDoc = await loadingTask.promise;
@@ -151,54 +166,65 @@ export async function convertPdfToImages(
 
   const baseName = file.name.replace(/\.pdf$/i, '');
 
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-    const page = await pdfDoc.getPage(pageNum);
-    const viewport = page.getViewport({ scale });
+  try {
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+      const page = await pdfDoc.getPage(pageNum);
+      try {
+        const viewport = page.getViewport({ scale });
 
-    if (typeof document !== 'undefined') {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
-      const ctx = canvas.getContext('2d');
+        if (typeof document !== 'undefined') {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          const ctx = canvas.getContext('2d');
 
-      if (!ctx) {
-        throw new Error('Canvas 2D context is not available.');
+          if (!ctx) {
+            throw new Error('Canvas 2D context is not available.');
+          }
+
+          if (format === 'jpeg') {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+          }
+
+          await page.render({
+            canvasContext: ctx,
+            viewport,
+          }).promise;
+
+          const blob = await new Promise<Blob>((resolve, reject) => {
+            canvas.toBlob(
+              (b) => {
+                if (b) resolve(b);
+                else reject(new Error(`Failed to render page ${pageNum} to image.`));
+              },
+              mimeType,
+              quality
+            );
+          });
+
+          const dataUrl =
+            typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function'
+              ? URL.createObjectURL(blob)
+              : canvas.toDataURL(mimeType, quality);
+
+          pages.push({
+            pageNumber: pageNum,
+            blob,
+            dataUrl,
+            width: canvas.width,
+            height: canvas.height,
+          });
+
+          const filename = `${baseName}_page_${String(pageNum).padStart(3, '0')}.${ext}`;
+          zip.file(filename, blob);
+        }
+      } finally {
+        page.cleanup();
       }
-
-      if (format === 'jpeg') {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
-      }
-
-      await page.render({
-        canvasContext: ctx,
-        viewport,
-      }).promise;
-
-      const blob = await new Promise<Blob>((resolve, reject) => {
-        canvas.toBlob(
-          (b) => {
-            if (b) resolve(b);
-            else reject(new Error(`Failed to render page ${pageNum} to image.`));
-          },
-          mimeType,
-          quality
-        );
-      });
-
-      const dataUrl = canvas.toDataURL(mimeType, quality);
-
-      pages.push({
-        pageNumber: pageNum,
-        blob,
-        dataUrl,
-        width: canvas.width,
-        height: canvas.height,
-      });
-
-      const filename = `${baseName}_page_${String(pageNum).padStart(3, '0')}.${ext}`;
-      zip.file(filename, blob);
     }
+  } finally {
+    await pdfDoc.destroy();
   }
 
   const zipBlob = await zip.generateAsync({ type: 'blob' });
@@ -232,7 +258,10 @@ async function rasterizeImageToPngBytes(file: File): Promise<Uint8Array> {
           reject(new Error('Failed to convert image to PNG'));
           return;
         }
-        blob.arrayBuffer().then((ab) => resolve(new Uint8Array(ab)));
+        blob
+          .arrayBuffer()
+          .then((ab) => resolve(new Uint8Array(ab)))
+          .catch(reject);
       }, 'image/png');
     };
     img.onerror = () => {
@@ -260,11 +289,12 @@ export async function renderPdfThumbnails(
   options?: { scale?: number; maxPages?: number }
 ): Promise<PdfThumbnail[]> {
   const arrayBuffer = await file.arrayBuffer();
-  const pdfjsLib = await import('pdfjs-dist/build/pdf.js');
+  const pdfjsLib = await getPdfJs();
 
   const loadingTask = pdfjsLib.getDocument({
     data: new Uint8Array(arrayBuffer),
     disableFontFace: true,
+    ...getPdfJsDocumentOptions(),
   });
 
   const pdfDoc = await loadingTask.promise;
@@ -275,38 +305,45 @@ export async function renderPdfThumbnails(
   const scale = options?.scale ?? 0.45;
   const thumbnails: PdfThumbnail[] = [];
 
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-    const page = await pdfDoc.getPage(pageNum);
-    const unscaledViewport = page.getViewport({ scale: 1.0 });
-    const viewport = page.getViewport({ scale });
+  try {
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+      const page = await pdfDoc.getPage(pageNum);
+      try {
+        const unscaledViewport = page.getViewport({ scale: 1.0 });
+        const viewport = page.getViewport({ scale });
 
-    if (typeof document !== 'undefined') {
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.floor(viewport.width);
-      canvas.height = Math.floor(viewport.height);
-      const ctx = canvas.getContext('2d');
+        if (typeof document !== 'undefined') {
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.floor(viewport.width);
+          canvas.height = Math.floor(viewport.height);
+          const ctx = canvas.getContext('2d');
 
-      if (ctx) {
-        ctx.fillStyle = '#FFFFFF';
-        ctx.fillRect(0, 0, canvas.width, canvas.height);
+          if (ctx) {
+            ctx.fillStyle = '#FFFFFF';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-        await page.render({
-          canvasContext: ctx,
-          viewport,
-        }).promise;
+            await page.render({
+              canvasContext: ctx,
+              viewport,
+            }).promise;
 
-        thumbnails.push({
-          pageNumber: pageNum,
-          dataUrl: canvas.toDataURL('image/jpeg', 0.8),
-          width: canvas.width,
-          height: canvas.height,
-          originalWidth: unscaledViewport.width,
-          originalHeight: unscaledViewport.height,
-        });
+            thumbnails.push({
+              pageNumber: pageNum,
+              dataUrl: canvas.toDataURL('image/jpeg', 0.8),
+              width: canvas.width,
+              height: canvas.height,
+              originalWidth: unscaledViewport.width,
+              originalHeight: unscaledViewport.height,
+            });
+          }
+        }
+      } finally {
+        page.cleanup();
       }
     }
+  } finally {
+    await pdfDoc.destroy();
   }
 
   return thumbnails;
 }
-

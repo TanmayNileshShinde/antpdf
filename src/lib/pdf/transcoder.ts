@@ -1,6 +1,7 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, PDFFont, StandardFonts, rgb } from 'pdf-lib';
 import * as mammoth from 'mammoth';
 import { Document, Packer, Paragraph, TextRun, HeadingLevel, PageBreak, AlignmentType } from 'docx';
+import { getPdfJs, getPdfJsDocumentOptions } from './pdfjs';
 
 export interface WordToPdfOptions {
   pageSize?: 'A4' | 'Letter';
@@ -22,6 +23,64 @@ function cleanTextForPdf(str: string): string {
 }
 
 /**
+ * Splits a token that alone exceeds `maxWidth` into character chunks that fit cleanly.
+ */
+function splitLongToken(
+  token: string,
+  font: PDFFont,
+  fontSize: number,
+  maxWidth: number
+): string[] {
+  const chunks: string[] = [];
+  let current = '';
+  for (const ch of token) {
+    const candidate = current + ch;
+    if (current && font.widthOfTextAtSize(candidate, fontSize) > maxWidth) {
+      chunks.push(current);
+      current = ch;
+    } else {
+      current = candidate;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks;
+}
+
+/**
+ * Wraps arbitrary text into lines that fit within `maxWidth`.
+ */
+function wrapTextLines(
+  text: string,
+  font: PDFFont,
+  fontSize: number,
+  maxWidth: number
+): string[] {
+  const rawWords = text.split(/\s+/).filter(Boolean);
+  const words: string[] = [];
+  for (const word of rawWords) {
+    if (font.widthOfTextAtSize(word, fontSize) > maxWidth) {
+      words.push(...splitLongToken(word, font, fontSize, maxWidth));
+    } else {
+      words.push(word);
+    }
+  }
+
+  const lines: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const testLine = line ? `${line} ${word}` : word;
+    if (font.widthOfTextAtSize(testLine, fontSize) > maxWidth && line) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = testLine;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+
+/**
  * Converts a Word .docx document into a clean PDF directly in browser memory.
  * Uses mammoth for OpenXML parsing and pdf-lib for vector page layout.
  */
@@ -35,13 +94,12 @@ export async function convertWordToPdf(
       ? Buffer.from(arrayBuffer)
       : (arrayBuffer as unknown as Buffer);
 
-  // parse docx
   const mammothInput = { buffer: inputBuffer, arrayBuffer };
-  const htmlResult = await mammoth.convertToHtml(mammothInput as unknown as mammoth.MammothOptions);
-  const rawTextResult = await mammoth.extractRawText(mammothInput as unknown as mammoth.MammothOptions);
+  const rawTextResult = await mammoth.extractRawText(
+    mammothInput as unknown as mammoth.MammothOptions
+  );
 
   const text = cleanTextForPdf(rawTextResult.value || 'Empty document');
-  const htmlPreview = htmlResult.value || '';
 
   const doc = await PDFDocument.create();
   const fontRegular = await doc.embedFont(StandardFonts.Helvetica);
@@ -56,16 +114,20 @@ export async function convertWordToPdf(
   let page = doc.addPage([pageWidth, pageHeight]);
   let y = pageHeight - margin;
 
-  // title header
+  // Wrap title lines so long filenames never overflow the right margin
   const cleanTitle = cleanTextForPdf(file.name.replace(/\.docx?$/i, ''));
-  page.drawText(cleanTitle, {
-    x: margin,
-    y,
-    size: 16,
-    font: fontBold,
-    color: rgb(0.1, 0.1, 0.12),
-  });
-  y -= 26;
+  const titleLines = wrapTextLines(cleanTitle, fontBold, 16, contentWidth);
+  for (const tLine of titleLines) {
+    page.drawText(tLine, {
+      x: margin,
+      y,
+      size: 16,
+      font: fontBold,
+      color: rgb(0.1, 0.1, 0.12),
+    });
+    y -= 22;
+  }
+  y -= 4;
 
   // divider rule
   page.drawLine({
@@ -83,45 +145,16 @@ export async function convertWordToPdf(
     const trimmed = para.trim();
     if (!trimmed) continue;
 
-    // wrap lines
-    const words = trimmed.split(/\s+/);
-    let line = '';
-
-    for (const word of words) {
-      const testLine = line ? `${line} ${word}` : word;
-      const testWidth = fontRegular.widthOfTextAtSize(testLine, 10.5);
-
-      if (testWidth > contentWidth) {
-        if (line) {
-          page.drawText(line, {
-            x: margin,
-            y,
-            size: 10.5,
-            font: fontRegular,
-            color: rgb(0.15, 0.15, 0.18),
-          });
-          y -= 15;
-
-          if (y < margin + 40) {
-            page = doc.addPage([pageWidth, pageHeight]);
-            y = pageHeight - margin;
-          }
-        }
-        line = word;
-      } else {
-        line = testLine;
-      }
-    }
-
-    if (line) {
-      page.drawText(line, {
+    const wrappedLines = wrapTextLines(trimmed, fontRegular, 10.5, contentWidth);
+    for (let i = 0; i < wrappedLines.length; i++) {
+      page.drawText(wrappedLines[i], {
         x: margin,
         y,
         size: 10.5,
         font: fontRegular,
         color: rgb(0.15, 0.15, 0.18),
       });
-      y -= 22;
+      y -= i === wrappedLines.length - 1 ? 22 : 15;
 
       if (y < margin + 40) {
         page = doc.addPage([pageWidth, pageHeight]);
@@ -130,17 +163,16 @@ export async function convertWordToPdf(
     }
   }
 
-  // stamp meta
   doc.setProducer('AnTPDF (https://antpdf.tanmayshinde.com)');
   doc.setCreator('AnTPDF Word Transcoder Engine');
 
   const pdfBytes = await doc.save();
-  const pdfBlob = new Blob([pdfBytes.buffer as ArrayBuffer], { type: 'application/pdf' });
+  const pdfBlob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
 
   return {
     blob: pdfBlob,
     pageCount: doc.getPageCount(),
-    htmlPreview,
+    htmlPreview: '',
   };
 }
 
@@ -152,13 +184,12 @@ export async function convertPdfToWord(
   file: File
 ): Promise<{ blob: Blob; pageCount: number; extractedSnippet: string }> {
   const arrayBuffer = await file.arrayBuffer();
-
-  // import pdfjs
-  const pdfjsLib = await import('pdfjs-dist/build/pdf.js');
+  const pdfjsLib = await getPdfJs();
 
   const loadingTask = pdfjsLib.getDocument({
     data: new Uint8Array(arrayBuffer),
     disableFontFace: true,
+    ...getPdfJsDocumentOptions(),
   });
 
   const pdfDoc = await loadingTask.promise;
@@ -167,7 +198,6 @@ export async function convertPdfToWord(
   const docChildren: Paragraph[] = [];
   let firstSnippet = '';
 
-  // document title
   const cleanTitle = file.name.replace(/\.pdf$/i, '');
   docChildren.push(
     new Paragraph({
@@ -178,73 +208,78 @@ export async function convertPdfToWord(
     })
   );
 
-  for (let pageNum = 1; pageNum <= numPages; pageNum++) {
-    const page = await pdfDoc.getPage(pageNum);
-    const content = await page.getTextContent();
+  try {
+    for (let pageNum = 1; pageNum <= numPages; pageNum++) {
+      const page = await pdfDoc.getPage(pageNum);
+      try {
+        const content = await page.getTextContent();
 
-    // group lines
-    const textItems = content.items as Array<{ str: string; transform: number[] }>;
-    const linesMap = new Map<number, string[]>();
+        const textItems = content.items as Array<{ str: string; transform?: number[] }>;
+        const linesMap = new Map<number, Array<{ x: number; str: string }>>();
 
-    for (const item of textItems) {
-      if (!item.str || !item.str.trim()) continue;
-      // cluster line
-      const rawY = item.transform ? Math.round(item.transform[5] / 4) * 4 : 0;
-      if (!linesMap.has(rawY)) {
-        linesMap.set(rawY, []);
-      }
-      linesMap.get(rawY)!.push(item.str);
-    }
-
-    // sort descending
-    const sortedY = Array.from(linesMap.keys()).sort((a, b) => b - a);
-
-    if (sortedY.length === 0) {
-      docChildren.push(
-        new Paragraph({
-          children: [
-            new TextRun({
-              text: `[Page ${pageNum} - Image or Non-Text Graphics]`,
-              italics: true,
-            }),
-          ],
-          spacing: { after: 200 },
-        })
-      );
-    } else {
-      for (const y of sortedY) {
-        const lineText = linesMap.get(y)!.join(' ').trim();
-        if (!lineText) continue;
-
-        if (!firstSnippet) {
-          firstSnippet = lineText.slice(0, 180);
+        for (const item of textItems) {
+          if (!item.str || !item.str.trim()) continue;
+          const rawY = item.transform ? Math.round(item.transform[5] / 4) * 4 : 0;
+          const rawX = item.transform ? item.transform[4] : 0;
+          if (!linesMap.has(rawY)) {
+            linesMap.set(rawY, []);
+          }
+          linesMap.get(rawY)!.push({ x: rawX, str: item.str });
         }
 
-        docChildren.push(
-          new Paragraph({
-            children: [
-              new TextRun({
-                text: lineText,
-                size: 22, // 11pt
-              }),
-            ],
-            spacing: { after: 120 },
-          })
-        );
+        const sortedY = Array.from(linesMap.keys()).sort((a, b) => b - a);
+
+        if (sortedY.length === 0) {
+          docChildren.push(
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: `[Page ${pageNum} - Image or Non-Text Graphics]`,
+                  italics: true,
+                }),
+              ],
+              spacing: { after: 200 },
+            })
+          );
+        } else {
+          for (const y of sortedY) {
+            const lineItems = linesMap.get(y)!.sort((a, b) => a.x - b.x);
+            const lineText = lineItems.map((i) => i.str).join(' ').trim();
+            if (!lineText) continue;
+
+            if (!firstSnippet) {
+              firstSnippet = lineText.slice(0, 180);
+            }
+
+            docChildren.push(
+              new Paragraph({
+                children: [
+                  new TextRun({
+                    text: lineText,
+                    size: 22,
+                  }),
+                ],
+                spacing: { after: 120 },
+              })
+            );
+          }
+        }
+
+        if (pageNum < numPages) {
+          docChildren.push(
+            new Paragraph({
+              children: [new PageBreak()],
+            })
+          );
+        }
+      } finally {
+        page.cleanup();
       }
     }
-
-    // page break
-    if (pageNum < numPages) {
-      docChildren.push(
-        new Paragraph({
-          children: [new PageBreak()],
-        })
-      );
-    }
+  } finally {
+    await pdfDoc.destroy();
   }
 
-  // create docx
   const wordDoc = new Document({
     creator: 'AnTPDF (https://antpdf.tanmayshinde.com)',
     title: cleanTitle,

@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb, degrees } from 'pdf-lib';
+import { PDFDocument, PDFPage, StandardFonts, rgb, degrees } from 'pdf-lib';
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt-lite';
 import {
   PageNumberOptions,
@@ -12,6 +12,65 @@ import {
   uint8ArrayToBlob,
   parsePageRanges,
 } from './helpers';
+import { decryptPdfDocument } from './decrypt';
+
+const ENCRYPTED_PDF_ERROR =
+  'This PDF is password-protected. Please unlock it first with the Unlock PDF tool.';
+
+async function loadUnencryptedPdf(file: File): Promise<PDFDocument> {
+  const fileBytes = await fileToUint8Array(file);
+  const doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  if (doc.isEncrypted) {
+    throw new Error(ENCRYPTED_PDF_ERROR);
+  }
+  return doc;
+}
+
+/**
+ * Returns the visual page dimensions accounting for /Rotate (90/270 swap width & height).
+ */
+function getVisualPageSize(page: PDFPage): {
+  origW: number;
+  origH: number;
+  visualW: number;
+  visualH: number;
+  rotation: number;
+} {
+  const { width: origW, height: origH } = page.getSize();
+  const rotation = ((page.getRotation().angle % 360) + 360) % 360;
+  const swapped = rotation === 90 || rotation === 270;
+  return {
+    origW,
+    origH,
+    visualW: swapped ? origH : origW,
+    visualH: swapped ? origW : origH,
+    rotation,
+  };
+}
+
+/**
+ * Maps visual bottom-left coordinates (vx, vy) and visual CCW angle into unrotated PDF page coordinates.
+ */
+function mapVisualPointToPdfPage(
+  page: PDFPage,
+  vx: number,
+  vy: number,
+  visualAngleDeg: number = 0
+): { x: number; y: number; rotateDeg: number } {
+  const { origW, origH, rotation } = getVisualPageSize(page);
+  const rotateDeg = ((rotation + visualAngleDeg) % 360 + 360) % 360;
+
+  switch (rotation) {
+    case 90:
+      return { x: origW - vy, y: vx, rotateDeg };
+    case 180:
+      return { x: origW - vx, y: origH - vy, rotateDeg };
+    case 270:
+      return { x: vy, y: origH - vx, rotateDeg };
+    default:
+      return { x: vx, y: vy, rotateDeg };
+  }
+}
 
 /**
  * Merges multiple PDF files into a single unified PDF document.
@@ -25,11 +84,7 @@ export async function mergePdfs(files: File[]): Promise<Blob> {
   const mergedDoc = await PDFDocument.create();
 
   for (let i = 0; i < files.length; i++) {
-    const file = files[i];
-    const fileBytes = await fileToUint8Array(file);
-    const sourceDoc = await PDFDocument.load(fileBytes, {
-      ignoreEncryption: true,
-    });
+    const sourceDoc = await loadUnencryptedPdf(files[i]);
     const copiedPages = await mergedDoc.copyPages(
       sourceDoc,
       sourceDoc.getPageIndices()
@@ -47,10 +102,7 @@ export async function mergePdfs(files: File[]): Promise<Blob> {
  */
 export async function splitPdf(file: File, ranges: string): Promise<Blob> {
   if (!file) throw new Error('No PDF file provided.');
-  const fileBytes = await fileToUint8Array(file);
-  const sourceDoc = await PDFDocument.load(fileBytes, {
-    ignoreEncryption: true,
-  });
+  const sourceDoc = await loadUnencryptedPdf(file);
 
   const totalPages = sourceDoc.getPageCount();
   if (totalPages === 0) {
@@ -77,9 +129,16 @@ export async function rotatePdf(
   pages?: number[]
 ): Promise<Blob> {
   if (!file) throw new Error('No PDF file provided.');
-  const fileBytes = await fileToUint8Array(file);
-  const doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  const doc = await loadUnencryptedPdf(file);
   const allPages = doc.getPages();
+
+  if (pages && pages.length > 0) {
+    for (const p of pages) {
+      if (p < 1 || p > allPages.length) {
+        throw new Error(`Page ${p} exceeds total document page count (${allPages.length}).`);
+      }
+    }
+  }
 
   const targetIndices =
     pages && pages.length > 0
@@ -89,12 +148,10 @@ export async function rotatePdf(
   const uniqueIndices = Array.from(new Set(targetIndices));
 
   for (const idx of uniqueIndices) {
-    if (idx >= 0 && idx < allPages.length) {
-      const page = allPages[idx];
-      const currentRotation = page.getRotation().angle;
-      const normalizedAngle = ((currentRotation + deg) % 360 + 360) % 360;
-      page.setRotation(degrees(normalizedAngle));
-    }
+    const page = allPages[idx];
+    const currentRotation = page.getRotation().angle;
+    const normalizedAngle = ((currentRotation + deg) % 360 + 360) % 360;
+    page.setRotation(degrees(normalizedAngle));
   }
 
   const rotatedBytes = await doc.save({ useObjectStreams: true });
@@ -111,8 +168,7 @@ export async function compressPdf(
   options?: CompressOptions
 ): Promise<Blob> {
   if (!file) throw new Error('No PDF file provided.');
-  const fileBytes = await fileToUint8Array(file);
-  const doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  const doc = await loadUnencryptedPdf(file);
 
   // strip metadata
   if (options?.removeMetadata !== false && (quality === 'medium' || quality === 'high')) {
@@ -166,18 +222,18 @@ export async function unlockPdf(
   password?: string
 ): Promise<Blob> {
   if (!file) throw new Error('No PDF file provided.');
-  void password;
   const fileBytes = await fileToUint8Array(file);
 
-  const doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  const doc = await PDFDocument.load(fileBytes, {
+    ignoreEncryption: true,
+    updateMetadata: false,
+  });
 
-  // decrypt trailer
-  if (doc.context.trailerInfo && (doc.context.trailerInfo as Record<string, unknown>).Encrypt) {
-    delete (doc.context.trailerInfo as Record<string, unknown>).Encrypt;
-  }
+  await decryptPdfDocument(doc, password ?? '');
 
   const unlockedBytes = await doc.save({
     useObjectStreams: true,
+    updateFieldAppearances: false,
   });
 
   return uint8ArrayToBlob(unlockedBytes);
@@ -200,8 +256,7 @@ export async function addPageNumbers(
     startFrom = 1,
   } = options;
 
-  const fileBytes = await fileToUint8Array(file);
-  const doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  const doc = await loadUnencryptedPdf(file);
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const pages = doc.getPages();
   const totalPages = pages.length;
@@ -222,46 +277,49 @@ export async function addPageNumbers(
         break;
     }
 
-    const { width, height } = page.getSize();
+    const { visualW: width, visualH: height } = getVisualPageSize(page);
     const textWidth = font.widthOfTextAtSize(label, fontSize);
     const textHeight = font.heightAtSize(fontSize);
 
-    let x = 0;
-    let y = 0;
+    let vx = 0;
+    let vy = 0;
 
     switch (position) {
       case 'bottom-left':
-        x = margin;
-        y = margin;
+        vx = margin;
+        vy = margin;
         break;
       case 'bottom-center':
-        x = (width - textWidth) / 2;
-        y = margin;
+        vx = (width - textWidth) / 2;
+        vy = margin;
         break;
       case 'bottom-right':
-        x = width - textWidth - margin;
-        y = margin;
+        vx = width - textWidth - margin;
+        vy = margin;
         break;
       case 'top-left':
-        x = margin;
-        y = height - margin - textHeight;
+        vx = margin;
+        vy = height - margin - textHeight;
         break;
       case 'top-center':
-        x = (width - textWidth) / 2;
-        y = height - margin - textHeight;
+        vx = (width - textWidth) / 2;
+        vy = height - margin - textHeight;
         break;
       case 'top-right':
-        x = width - textWidth - margin;
-        y = height - margin - textHeight;
+        vx = width - textWidth - margin;
+        vy = height - margin - textHeight;
         break;
     }
 
+    const mapped = mapVisualPointToPdfPage(page, vx, vy, 0);
+
     page.drawText(label, {
-      x,
-      y,
+      x: mapped.x,
+      y: mapped.y,
       size: fontSize,
       font,
       color: rgb(color.r, color.g, color.b),
+      rotate: mapped.rotateDeg !== 0 ? degrees(mapped.rotateDeg) : undefined,
     });
   });
 
@@ -289,17 +347,19 @@ export async function watermarkPdf(
     color = { r: 0.6, g: 0.6, b: 0.6 },
   } = options;
 
-  // sanitize quotes
-  const cleanText = text
+  // Standard WinAnsi HelveticaBold supports printable ASCII + Latin-1 subset; strip unsupported code points.
+  const displayText = text
     .replace(/[\u2018\u2019\u201A\u201B]/g, "'")
     .replace(/[\u201C\u201D\u201E\u201F]/g, '"')
     .replace(/[\u2013\u2014]/g, '-')
-    .replace(/[^\x20-\x7E]/g, '');
+    .replace(/[^\x20-\x7E]/g, '')
+    .trim();
 
-  const displayText = cleanText.trim().length > 0 ? cleanText : text;
+  if (displayText.length === 0) {
+    throw new Error('Watermark text must contain supported ASCII characters.');
+  }
 
-  const fileBytes = await fileToUint8Array(file);
-  const doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  const doc = await loadUnencryptedPdf(file);
   const font = await doc.embedFont(StandardFonts.HelveticaBold);
   const pages = doc.getPages();
 
@@ -308,25 +368,26 @@ export async function watermarkPdf(
   const textHeight = font.heightAtSize(fontSize);
 
   pages.forEach((page) => {
-    const { width, height } = page.getSize();
-    // center point
-    const x =
+    const { visualW: width, visualH: height } = getVisualPageSize(page);
+    const vx =
       width / 2 -
       (textWidth / 2) * Math.cos(angleRad) +
       (textHeight / 2) * Math.sin(angleRad);
-    const y =
+    const vy =
       height / 2 -
       (textWidth / 2) * Math.sin(angleRad) -
       (textHeight / 2) * Math.cos(angleRad);
 
+    const mapped = mapVisualPointToPdfPage(page, vx, vy, rotationDegrees);
+
     page.drawText(displayText, {
-      x,
-      y,
+      x: mapped.x,
+      y: mapped.y,
       size: fontSize,
       font,
       color: rgb(color.r, color.g, color.b),
       opacity,
-      rotate: degrees(rotationDegrees),
+      rotate: degrees(mapped.rotateDeg),
     });
   });
 
@@ -339,14 +400,13 @@ export async function watermarkPdf(
  */
 export async function flattenPdf(file: File): Promise<Blob> {
   if (!file) throw new Error('No PDF file provided.');
-  const fileBytes = await fileToUint8Array(file);
-  const doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  const doc = await loadUnencryptedPdf(file);
 
   try {
     const form = doc.getForm();
     form.flatten();
   } catch {
-    // flatten guard
+    // flatten guard when document has no AcroForm
   }
 
   const flattenedBytes = await doc.save({ useObjectStreams: true });
@@ -365,8 +425,7 @@ export async function organizePdf(
     throw new Error('At least one page must be included in the organized PDF.');
   }
 
-  const fileBytes = await fileToUint8Array(file);
-  const sourceDoc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  const sourceDoc = await loadUnencryptedPdf(file);
   const totalPages = sourceDoc.getPageCount();
 
   for (const item of pageItems) {
@@ -405,8 +464,7 @@ export async function removePdfPages(
   pagesToRemove: number[]
 ): Promise<Blob> {
   if (!file) throw new Error('No PDF file provided.');
-  const fileBytes = await fileToUint8Array(file);
-  const sourceDoc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  const sourceDoc = await loadUnencryptedPdf(file);
   const totalPages = sourceDoc.getPageCount();
 
   const removeSet = new Set(pagesToRemove.map((p) => p - 1));
@@ -445,8 +503,7 @@ export async function signPdf(
     throw new Error('At least one signature placement is required.');
   }
 
-  const fileBytes = await fileToUint8Array(file);
-  const doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  const doc = await loadUnencryptedPdf(file);
   const pages = doc.getPages();
 
   for (const placement of placements) {
@@ -459,7 +516,11 @@ export async function signPdf(
 
     let imageBytes = placement.imageBytes;
     if (!imageBytes && placement.imageDataUrl) {
-      const base64Data = placement.imageDataUrl.split(',')[1];
+      const commaIndex = placement.imageDataUrl.indexOf(',');
+      if (commaIndex === -1 || commaIndex === placement.imageDataUrl.length - 1) {
+        throw new Error('Invalid signature image data URL.');
+      }
+      const base64Data = placement.imageDataUrl.slice(commaIndex + 1);
       if (typeof Buffer !== 'undefined') {
         imageBytes = new Uint8Array(Buffer.from(base64Data, 'base64'));
       } else {
@@ -472,7 +533,7 @@ export async function signPdf(
       }
     }
 
-    if (!imageBytes) {
+    if (!imageBytes || imageBytes.length === 0) {
       throw new Error('No image data provided for signature placement.');
     }
 
@@ -483,11 +544,14 @@ export async function signPdf(
       embeddedImage = await doc.embedJpg(imageBytes);
     }
 
+    const mapped = mapVisualPointToPdfPage(page, placement.x, placement.y, 0);
+
     page.drawImage(embeddedImage, {
-      x: placement.x,
-      y: placement.y,
+      x: mapped.x,
+      y: mapped.y,
       width: placement.width,
       height: placement.height,
+      rotate: mapped.rotateDeg !== 0 ? degrees(mapped.rotateDeg) : undefined,
     });
   }
 
@@ -497,4 +561,3 @@ export async function signPdf(
   const signedBytes = await doc.save({ useObjectStreams: true });
   return uint8ArrayToBlob(signedBytes);
 }
-
