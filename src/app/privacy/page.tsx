@@ -3,7 +3,7 @@ import { Shield, ServerOff } from 'lucide-react';
 import { BASE_URL } from '@/lib/seo/toolsData';
 
 export const metadata: Metadata = {
-  title: 'Privacy Policy — 100% Zero-Server Guarantee | AnTPDF',
+  title: 'Privacy Policy',
   description:
     'AnTPDF guarantees zero-knowledge client-side privacy. Your PDF documents are never uploaded to any remote server or cloud infrastructure.',
   alternates: {

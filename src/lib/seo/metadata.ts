@@ -9,17 +9,16 @@ export function generateToolMetadata(slug: string): Metadata {
 
   if (!tool) {
     return {
-      title: 'Tool Not Found | AnTPDF',
+      title: 'Tool Not Found',
       description: 'The requested PDF tool was not found on AnTPDF.',
     };
   }
 
   const canonicalUrl = `${BASE_URL}/${slug}`;
+  const cleanTitle = `${tool.name} | AnTPDF`;
 
   return {
-    title: {
-      absolute: tool.metaTitle,
-    },
+    title: tool.name,
     description: tool.metaDescription,
     keywords: tool.keywords,
     authors: [
@@ -32,7 +31,7 @@ export function generateToolMetadata(slug: string): Metadata {
       canonical: canonicalUrl,
     },
     openGraph: {
-      title: tool.metaTitle,
+      title: cleanTitle,
       description: tool.metaDescription,
       url: canonicalUrl,
       siteName: 'AnTPDF',
@@ -43,13 +42,13 @@ export function generateToolMetadata(slug: string): Metadata {
           url: `${BASE_URL}/og/${slug}.png`,
           width: 1200,
           height: 630,
-          alt: `${tool.name} — AnTPDF In Browser Studio`,
+          alt: cleanTitle,
         },
       ],
     },
     twitter: {
       card: 'summary_large_image',
-      title: tool.metaTitle,
+      title: cleanTitle,
       description: tool.metaDescription,
       creator: '@tanmayshinde',
       images: [`${BASE_URL}/og/${slug}.png`],

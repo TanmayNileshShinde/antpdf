@@ -2,7 +2,7 @@ import { Metadata } from 'next';
 import { BASE_URL } from '@/lib/seo/toolsData';
 
 export const metadata: Metadata = {
-  title: 'Terms of Service | AnTPDF',
+  title: 'Terms of Service',
   description:
     'Terms of Service for using AnTPDF: the private, client side, zero knowledge PDF studio.',
   alternates: {

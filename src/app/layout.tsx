@@ -18,7 +18,7 @@ const geistMono = Geist_Mono({
 export const metadata: Metadata = {
   metadataBase: new URL(BASE_URL),
   title: {
-    default: 'AnTPDF — 100% In Browser PDF Studio | Free, Zero Server Uploads',
+    default: 'AnTPDF',
     template: '%s | AnTPDF',
   },
   description:
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
     canonical: BASE_URL,
   },
   openGraph: {
-    title: 'AnTPDF — 100% In Browser PDF Studio',
+    title: 'AnTPDF',
     description:
       'Zero server uploads. Zero paywalls. Zero daily limits. Merge, split, compress, protect, and edit PDFs directly inside your browser memory.',
     url: BASE_URL,
@@ -55,7 +55,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'AnTPDF — 100% In Browser PDF Studio',
+    title: 'AnTPDF',
     description:
       'Zero server uploads. Zero paywalls. Zero daily limits. 100% client side in browser WebAssembly PDF processing.',
     creator: '@tanmayshinde',
