@@ -67,7 +67,10 @@ export function CompressTool() {
           <FileDropzone
             multiple={false}
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop PDF to compress and optimize"
             description="Reduce file size in-memory without uploading to any cloud server"
           />

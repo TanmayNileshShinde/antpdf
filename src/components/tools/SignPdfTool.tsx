@@ -230,8 +230,8 @@ export function SignPdfTool() {
           const r = data[i];
           const g = data[i + 1];
           const b = data[i + 2];
-          // chroma key
-          if (r > 225 && g > 225 && b > 225) {
+          // Preserve existing transparency; chroma-key near-white backgrounds cleanly
+          if (data[i + 3] > 0 && r > 225 && g > 225 && b > 225) {
             data[i + 3] = 0;
           }
         }
@@ -241,6 +241,7 @@ export function SignPdfTool() {
       img.src = ev.target?.result as string;
     };
     reader.readAsDataURL(file);
+    e.target.value = '';
   };
 
   // place signature
@@ -330,7 +331,13 @@ export function SignPdfTool() {
         if (sig.id !== id) return sig;
         const newW = Math.max(0.1, Math.min(0.6, sig.normWidth * delta));
         const newH = Math.max(0.04, Math.min(0.3, sig.normHeight * delta));
-        return { ...sig, normWidth: newW, normHeight: newH };
+        return {
+          ...sig,
+          normX: Math.max(0, Math.min(1 - newW, sig.normX)),
+          normY: Math.max(0, Math.min(1 - newH, sig.normY)),
+          normWidth: newW,
+          normHeight: newH,
+        };
       })
     );
   };
@@ -415,6 +422,12 @@ export function SignPdfTool() {
             />
           )}
 
+          {error && (
+            <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-mono">
+              {error}
+            </div>
+          )}
+
           {isLoadingPages && (
             <div className="p-12 rounded-2xl bg-white/70 dark:bg-neutral-950/80 backdrop-blur-md border border-neutral-200 dark:border-neutral-800 flex flex-col items-center justify-center gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
@@ -465,9 +478,8 @@ export function SignPdfTool() {
                     })}
                   </div>
 
-                  {/* Mode 1: Draw Canvas */}
-                  {mode === 'draw' && (
-                    <div className="space-y-3">
+                  {/* Mode 1: Draw Canvas (kept mounted so tab switches preserve strokes) */}
+                  <div className={mode === 'draw' ? 'space-y-3' : 'hidden'}>
                       <div className="relative border border-neutral-300 dark:border-neutral-700 rounded-xl overflow-hidden bg-white shadow-inner">
                         <canvas
                           ref={canvasRef}
@@ -545,8 +557,7 @@ export function SignPdfTool() {
                           <RotateCcw className="w-3.5 h-3.5" />
                         </button>
                       </div>
-                    </div>
-                  )}
+                  </div>
 
                   {/* Mode 2: Type Signature */}
                   {mode === 'type' && (
@@ -793,7 +804,9 @@ export function SignPdfTool() {
                   onMouseLeave={handleMouseUpPreview}
                   onTouchMove={handleTouchMovePreview}
                   onTouchEnd={handleMouseUpPreview}
-                  className="relative w-full rounded-2xl bg-neutral-200 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800 flex items-center justify-center p-3 select-none overflow-hidden min-h-[500px]"
+                  className={`relative w-full rounded-2xl bg-neutral-200 dark:bg-neutral-900 border border-neutral-300 dark:border-neutral-800 flex items-center justify-center p-3 select-none overflow-hidden min-h-[500px] ${
+                    isDragging ? 'touch-none' : ''
+                  }`}
                 >
                   {currentPage && (
                     <div
@@ -820,7 +833,7 @@ export function SignPdfTool() {
                             width: `${sig.normWidth * 100}%`,
                             height: `${sig.normHeight * 100}%`,
                           }}
-                          className={`absolute cursor-move border-2 rounded p-1 group flex items-center justify-center ${
+                          className={`absolute touch-none cursor-move border-2 rounded p-1 group flex items-center justify-center ${
                             selectedPlacementId === sig.id
                               ? 'border-emerald-500 bg-emerald-500/10'
                               : 'border-dashed border-indigo-400/80 bg-indigo-500/10 hover:border-emerald-500'
@@ -842,13 +855,7 @@ export function SignPdfTool() {
                   )}
                 </div>
 
-                {error && (
-                  <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-mono">
-                    {error}
-                  </div>
-                )}
-
-                {/* Final Sign & Export Action */}
+                {/* Interactive Placement Canvas Container */}
                 <div className="flex items-center justify-end pt-2">
                   <button
                     type="button"

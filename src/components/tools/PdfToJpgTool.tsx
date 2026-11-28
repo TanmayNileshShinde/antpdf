@@ -83,7 +83,10 @@ export function PdfToJpgTool() {
             multiple={false}
             accept=".pdf,application/pdf"
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop PDF to convert pages to JPG images"
             description="Extract high-resolution JPG images from every page 100% in your browser"
           />

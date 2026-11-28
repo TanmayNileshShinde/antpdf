@@ -66,7 +66,10 @@ export function JpgToPdfTool() {
             multiple={true}
             accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop images (JPG, PNG, WebP) to combine into PDF"
             description="Convert photos, document scans, and receipts into a paginated PDF document"
           />

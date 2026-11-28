@@ -60,7 +60,10 @@ export function UnlockTool() {
           <FileDropzone
             multiple={false}
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop locked or restricted PDF to unlock"
             description="Remove passwords and editing/printing restrictions permanently"
           />

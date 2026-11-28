@@ -1,6 +1,6 @@
 'use client';
 
-import React from 'react';
+import React, { useId } from 'react';
 import Link from 'next/link';
 
 interface BrandLogoProps {
@@ -24,6 +24,10 @@ const SIZE_MAP = {
  * sleek aerospace antennae, and an emerald client-side WASM core.
  */
 export function BrandLogoIcon({ size = 32, className = '' }: { size?: number; className?: string }) {
+  const uid = useId().replace(/:/g, '');
+  const bgId = `antpdf-ant-bg-${uid}`;
+  const bodyId = `antpdf-body-grad-${uid}`;
+
   return (
     <div
       style={{ width: size, height: size }}
@@ -37,21 +41,21 @@ export function BrandLogoIcon({ size = 32, className = '' }: { size?: number; cl
       >
         <defs>
           {/* Main Brand Squircle Gradient */}
-          <linearGradient id="antpdf-ant-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+          <linearGradient id={bgId} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#6366F1" />
             <stop offset="55%" stopColor="#4F46E5" />
             <stop offset="100%" stopColor="#7C3AED" />
           </linearGradient>
 
           {/* Ant Body Highlight */}
-          <linearGradient id="antpdf-body-grad" x1="0%" y1="0%" x2="100%" y2="100%">
+          <linearGradient id={bodyId} x1="0%" y1="0%" x2="100%" y2="100%">
             <stop offset="0%" stopColor="#FFFFFF" />
             <stop offset="100%" stopColor="#EEF2FF" />
           </linearGradient>
         </defs>
 
         {/* Base Squircle Container */}
-        <rect width="40" height="40" rx="10" fill="url(#antpdf-ant-bg)" />
+        <rect width="40" height="40" rx="10" fill={`url(#${bgId})`} />
 
         {/* Inner Precision Border */}
         <rect
@@ -146,22 +150,22 @@ export function BrandLogoIcon({ size = 32, className = '' }: { size?: number; cl
         {/* Ant Head */}
         <path
           d="M 16.8 10.5 C 16.8 8.2 18.2 6.8 20 6.8 C 21.8 6.8 23.2 8.2 23.2 10.5 C 23.2 12.8 21.8 14 20 14 C 18.2 14 16.8 12.8 16.8 10.5 Z"
-          fill="url(#antpdf-body-grad)"
+          fill={`url(#${bodyId})`}
         />
 
         {/* Ant Thorax */}
-        <ellipse cx="20" cy="17.2" rx="3.3" ry="2.7" fill="url(#antpdf-body-grad)" />
+        <ellipse cx="20" cy="17.2" rx="3.3" ry="2.7" fill={`url(#${bodyId})`} />
 
         {/* Emerald WASM Core on Thorax */}
         <circle cx="20" cy="17.2" r="1.1" fill="#10B981" />
 
         {/* Ant Petiole (Thin Waist Node) */}
-        <circle cx="20" cy="20.8" r="1.4" fill="url(#antpdf-body-grad)" />
+        <circle cx="20" cy="20.8" r="1.4" fill={`url(#${bodyId})`} />
 
         {/* Ant Abdomen (Large Iconic Gaster) */}
         <path
           d="M 20 22.5 C 16.2 22.5 14.2 25.5 14.2 29 C 14.2 32.8 16.8 35.2 20 35.2 C 23.2 35.2 25.8 32.8 25.8 29 C 25.8 25.5 23.8 22.5 20 22.5 Z"
-          fill="url(#antpdf-body-grad)"
+          fill={`url(#${bodyId})`}
         />
 
         {/* Document Page / Abdominal Segment Grooves */}

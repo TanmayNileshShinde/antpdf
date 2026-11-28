@@ -138,38 +138,50 @@ export function ToolLayout({ tool, children }: ToolLayoutProps) {
               <tbody className="divide-y divide-surface-border">
                 <tr>
                   <td className="p-3.5 font-medium text-slate-800 dark:text-slate-200">Server Uploads</td>
-                  <td className="p-3.5 font-bold text-emerald-500 flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" /> 0% (Local WASM)
+                  <td className="p-3.5 font-bold text-emerald-500">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5" /> 0% (Local WASM)
+                    </span>
                   </td>
-                  <td className="p-3.5 text-red-500 flex items-center gap-1.5">
-                    <XIcon className="w-3.5 h-3.5" /> 100% Uploaded to Cloud
+                  <td className="p-3.5 text-red-500">
+                    <span className="inline-flex items-center gap-1.5">
+                      <XIcon className="w-3.5 h-3.5" /> 100% Uploaded to Cloud
+                    </span>
                   </td>
                 </tr>
                 <tr>
                   <td className="p-3.5 font-medium text-slate-800 dark:text-slate-200">File Size Limit</td>
-                  <td className="p-3.5 font-bold text-emerald-500 flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" /> Unlimited (RAM Bound)
+                  <td className="p-3.5 font-bold text-emerald-500">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5" /> Unlimited (RAM Bound)
+                    </span>
                   </td>
                   <td className="p-3.5 text-muted">Capped at 15MB free</td>
                 </tr>
                 <tr>
                   <td className="p-3.5 font-medium text-slate-800 dark:text-slate-200">Daily Task Limits</td>
-                  <td className="p-3.5 font-bold text-emerald-500 flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" /> Zero Paywalls
+                  <td className="p-3.5 font-bold text-emerald-500">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5" /> Zero Paywalls
+                    </span>
                   </td>
                   <td className="p-3.5 text-muted">2 tasks per day lock</td>
                 </tr>
                 <tr>
                   <td className="p-3.5 font-medium text-slate-800 dark:text-slate-200">Processing Speed</td>
-                  <td className="p-3.5 font-bold text-emerald-500 flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" /> Sub Second Execution
+                  <td className="p-3.5 font-bold text-emerald-500">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5" /> Sub Second Execution
+                    </span>
                   </td>
                   <td className="p-3.5 text-muted">Slow cloud queues</td>
                 </tr>
                 <tr>
                   <td className="p-3.5 font-medium text-slate-800 dark:text-slate-200">Execution Privacy</td>
-                  <td className="p-3.5 font-bold text-emerald-500 flex items-center gap-1.5">
-                    <Check className="w-3.5 h-3.5" /> 100% In Browser RAM
+                  <td className="p-3.5 font-bold text-emerald-500">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Check className="w-3.5 h-3.5" /> 100% In Browser RAM
+                    </span>
                   </td>
                   <td className="p-3.5 text-muted">Remote Cloud Server</td>
                 </tr>

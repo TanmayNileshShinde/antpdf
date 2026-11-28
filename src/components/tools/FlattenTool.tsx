@@ -57,7 +57,10 @@ export function FlattenTool() {
           <FileDropzone
             multiple={false}
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop PDF form or annotated document to flatten"
             description="Permanently lock form values, checkboxes, and annotations into static pages"
           />

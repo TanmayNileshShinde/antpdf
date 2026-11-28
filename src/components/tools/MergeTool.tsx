@@ -58,7 +58,10 @@ export function MergeTool() {
           <FileDropzone
             multiple={true}
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop multiple PDF files to combine"
             description="Drag files here or click to browse. You can add as many PDFs as you need."
           />

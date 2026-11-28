@@ -70,7 +70,10 @@ export function WatermarkTool() {
           <FileDropzone
             multiple={false}
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop PDF to add diagonal text watermark"
             description="Protect copyright and mark documents DRAFT or CONFIDENTIAL in-memory"
           />

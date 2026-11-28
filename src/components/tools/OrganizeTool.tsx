@@ -219,6 +219,12 @@ export function OrganizeTool() {
             />
           )}
 
+          {error && (
+            <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-mono">
+              {error}
+            </div>
+          )}
+
           {isLoadingPages && (
             <div className="p-12 rounded-2xl bg-white/70 dark:bg-neutral-950/80 backdrop-blur-md border border-neutral-200 dark:border-neutral-800 flex flex-col items-center justify-center gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
@@ -281,12 +287,6 @@ export function OrganizeTool() {
                   </button>
                 </div>
               </div>
-
-              {error && (
-                <div className="p-3.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-600 dark:text-red-400 text-xs font-mono">
-                  {error}
-                </div>
-              )}
 
               {/* Interactive Page Thumbnails Grid */}
               <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">

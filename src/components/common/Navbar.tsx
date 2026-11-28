@@ -1,7 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ChevronDown,
   Menu,
@@ -17,6 +18,36 @@ import { ALL_TOOLS_LIST } from '@/lib/seo/toolsData';
 export function Navbar() {
   const [isToolsOpen, setIsToolsOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const toolsMenuRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setIsToolsOpen(false);
+        setIsMobileMenuOpen(false);
+      } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const searchInput = document.getElementById('studio-search-input');
+        if (searchInput) {
+          searchInput.focus();
+        } else {
+          router.push('/#tools-grid');
+        }
+      }
+    };
+    const handleClickOutside = (e: MouseEvent) => {
+      if (toolsMenuRef.current && !toolsMenuRef.current.contains(e.target as Node)) {
+        setIsToolsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.removeEventListener('mousedown', handleClickOutside);
+    };
+  }, [router]);
 
   return (
     <header className="sticky top-0 z-50 w-full border-b border-surface-border studio-glass transition-colors">
@@ -32,12 +63,15 @@ export function Navbar() {
             <nav className="hidden md:flex items-center gap-1">
               {/* Tools Flyout */}
               <div
+                ref={toolsMenuRef}
                 className="relative"
                 onMouseEnter={() => setIsToolsOpen(true)}
                 onMouseLeave={() => setIsToolsOpen(false)}
               >
                 <button
-                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 transition-all"
+                  type="button"
+                  onClick={() => setIsToolsOpen((prev) => !prev)}
+                  className="flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/5 transition-all cursor-pointer"
                   aria-expanded={isToolsOpen}
                 >
                   <span>Tools</span>
@@ -45,29 +79,29 @@ export function Navbar() {
                 </button>
 
                 {isToolsOpen && (
-                  <div className="absolute left-0 mt-1 w-[440px] p-3 studio-surface rounded-2xl shadow-2xl grid grid-cols-2 gap-1.5 animate-in fade-in zoom-in-95 duration-150">
-                    <div className="col-span-2 pb-2 mb-1 border-b border-surface-border flex items-center justify-between text-[11px] text-muted">
+                  <div className="absolute left-0 mt-1 w-[540px] max-h-[75vh] overflow-y-auto p-3 studio-surface rounded-2xl shadow-2xl grid grid-cols-2 sm:grid-cols-3 gap-1.5 animate-in fade-in zoom-in-95 duration-150">
+                    <div className="col-span-2 sm:col-span-3 pb-2 mb-1 border-b border-surface-border flex items-center justify-between text-[11px] text-muted">
                       <span className="font-bold uppercase tracking-wider text-slate-800 dark:text-slate-200">
-                        In Browser PDF Tools
+                        In Browser PDF Tools ({ALL_TOOLS_LIST.length})
                       </span>
                       <span className="text-emerald-500 font-medium flex items-center gap-1">
                         <Zap className="w-3 h-3" /> Client Side
                       </span>
                     </div>
 
-                    {ALL_TOOLS_LIST.slice(0, 10).map((tool) => (
+                    {ALL_TOOLS_LIST.map((tool) => (
                       <Link
                         key={tool.id}
                         href={`/${tool.slug}`}
                         onClick={() => setIsToolsOpen(false)}
                         className="p-2 rounded-xl hover:bg-slate-100 dark:hover:bg-white/5 transition-colors flex flex-col group/item"
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 group-hover/item:text-indigo-500">
+                        <div className="flex items-center justify-between gap-1">
+                          <span className="text-xs font-semibold text-slate-900 dark:text-slate-100 group-hover/item:text-indigo-500 truncate">
                             {tool.name}
                           </span>
                           {tool.isV2 && (
-                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-500 font-bold">
+                            <span className="text-[9px] font-mono px-1.5 py-0.5 rounded bg-violet-500/10 text-violet-500 font-bold shrink-0">
                               v2
                             </span>
                           )}
@@ -78,7 +112,7 @@ export function Navbar() {
                       </Link>
                     ))}
 
-                    <div className="col-span-2 pt-2 border-t border-surface-border text-center">
+                    <div className="col-span-2 sm:col-span-3 pt-2 border-t border-surface-border text-center">
                       <Link
                         href="/#tools-grid"
                         onClick={() => setIsToolsOpen(false)}
@@ -113,9 +147,7 @@ export function Navbar() {
             <Link
               href="/#tools-grid"
               onClick={() => {
-                setTimeout(() => {
-                  document.getElementById('studio-search-input')?.focus();
-                }, 50);
+                document.getElementById('studio-search-input')?.focus();
               }}
               className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-surface-border bg-slate-100/60 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 text-xs text-muted hover:text-slate-900 dark:hover:text-white transition-all cursor-pointer"
             >

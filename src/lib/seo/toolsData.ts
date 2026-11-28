@@ -782,8 +782,8 @@ export const TOOLS: Record<string, ToolDefinition> = {
     ],
     faqs: [
       {
-        question: 'Can I reorder pictures before generating the PDF?',
-        answer: 'Yes, drag image cards into your intended reading sequence.',
+        question: 'Can I combine photos into one PDF?',
+        answer: 'Yes, drop multiple JPG or PNG files and configure page size and orientation before generating.',
       },
     ],
     features: ['Multiple photo stitching', 'Auto orientation fit', '100% local processing'],

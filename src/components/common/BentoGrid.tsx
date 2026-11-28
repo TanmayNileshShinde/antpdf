@@ -51,6 +51,9 @@ export function BentoGrid() {
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
 
   useEffect(() => {
+    if (window.location.hash === '#tools-grid') {
+      document.getElementById('studio-search-input')?.focus();
+    }
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
@@ -186,9 +189,9 @@ export function BentoGrid() {
 
                     {/* Title and Short Description */}
                     <div>
-                      <h3 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors flex items-center gap-1">
+                      <h2 className="text-sm font-bold text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition-colors flex items-center gap-1">
                         <span>{tool.name}</span>
-                      </h3>
+                      </h2>
                       <p className="text-xs text-muted line-clamp-2 mt-1.5 leading-relaxed">
                         {tool.shortDescription}
                       </p>

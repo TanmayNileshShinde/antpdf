@@ -82,7 +82,10 @@ export function PdfToPngTool() {
             multiple={false}
             accept=".pdf,application/pdf"
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop PDF to convert pages to lossless PNG"
             description="Extract transparent, pixel-perfect PNG graphics from PDF pages in browser"
           />

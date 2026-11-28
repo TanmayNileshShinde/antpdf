@@ -65,7 +65,10 @@ export function ProtectTool() {
           <FileDropzone
             multiple={false}
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop PDF to protect with password"
             description="Add industry-standard 128-bit encryption to your private files"
           />

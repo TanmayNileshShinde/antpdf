@@ -67,7 +67,10 @@ export function PageNumberTool() {
           <FileDropzone
             multiple={false}
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop PDF to add page numbers"
             description="Stamp clean, customizable pagination numbers across your pages"
           />

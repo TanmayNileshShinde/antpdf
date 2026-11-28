@@ -66,7 +66,10 @@ export function PdfToWordTool() {
             multiple={false}
             accept=".pdf,application/pdf"
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop PDF to convert into editable Word (.docx)"
             description="Extract text content and layout structures into standard Microsoft Word format in browser"
           />

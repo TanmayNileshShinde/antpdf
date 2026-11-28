@@ -68,7 +68,10 @@ export function RotateTool() {
           <FileDropzone
             multiple={false}
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop PDF to rotate pages permanently"
             description="Fix upside-down or sideways pages directly in your browser"
           />
@@ -118,7 +121,11 @@ export function RotateTool() {
                       onChange={() => setApplyTo('all')}
                       className="accent-neutral-900 dark:accent-neutral-100"
                     />
-                    <span>All Pages ({activeFile.pageCount ?? ''})</span>
+                    <span>
+                      {activeFile.pageCount !== undefined
+                        ? `All Pages (${activeFile.pageCount})`
+                        : 'All Pages'}
+                    </span>
                   </label>
 
                   <label className="flex items-center gap-2 text-xs font-mono text-neutral-800 dark:text-neutral-200 cursor-pointer">

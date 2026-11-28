@@ -61,9 +61,12 @@ export function SplitTool() {
             files={files}
             onFilesChange={(newFiles) => {
               setFiles(newFiles);
+              setError(null);
               if (newFiles.length > 0 && newFiles[0].pageCount) {
                 const count = newFiles[0].pageCount;
                 setRangeInput(count > 1 ? `1-${Math.min(count, 3)}` : '1');
+              } else {
+                setRangeInput('1');
               }
             }}
             title="Drop the PDF you want to split or extract"

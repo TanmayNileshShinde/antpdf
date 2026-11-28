@@ -50,7 +50,7 @@ export function ThemeToggle() {
 
   if (!mounted) {
     return (
-      <div className="w-9 h-9 rounded-xl border border-surface-border bg-slate-100/50 dark:bg-white/5" />
+      <div className="w-[34px] h-[34px] rounded-xl border border-surface-border bg-slate-100/50 dark:bg-white/5" />
     );
   }
 

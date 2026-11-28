@@ -64,7 +64,10 @@ export function WordToPdfTool() {
             multiple={false}
             accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
             files={files}
-            onFilesChange={setFiles}
+            onFilesChange={(newFiles) => {
+              setFiles(newFiles);
+              setError(null);
+            }}
             title="Drop Microsoft Word (.docx) file to convert"
             description="Transcode OpenXML documents into clean vector PDF 100% locally in device RAM"
           />
