@@ -1,4 +1,4 @@
-import { PDFDocument, PDFPage, StandardFonts, rgb, degrees } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFPage, StandardFonts, rgb, degrees } from 'pdf-lib';
 import { encryptPDF } from '@pdfsmaller/pdf-encrypt-lite';
 import {
   PageNumberOptions,
@@ -17,9 +17,31 @@ import { decryptPdfDocument } from './decrypt';
 const ENCRYPTED_PDF_ERROR =
   'This PDF is password-protected. Please unlock it first with the Unlock PDF tool.';
 
+function hasRawEncryptMarker(fileBytes: Uint8Array): boolean {
+  const sampleStart = Math.max(0, fileBytes.length - 65536);
+  const tail = new TextDecoder('latin1').decode(fileBytes.subarray(sampleStart));
+  if (/\/Encrypt\b/.test(tail)) return true;
+  if (fileBytes.length > 65536) {
+    const head = new TextDecoder('latin1').decode(fileBytes.subarray(0, 65536));
+    if (/\/Encrypt\b/.test(head)) return true;
+  }
+  return false;
+}
+
 async function loadUnencryptedPdf(file: File): Promise<PDFDocument> {
   const fileBytes = await fileToUint8Array(file);
-  const doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  if (hasRawEncryptMarker(fileBytes)) {
+    throw new Error(ENCRYPTED_PDF_ERROR);
+  }
+  let doc: PDFDocument;
+  try {
+    doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
+  } catch (err) {
+    if (hasRawEncryptMarker(fileBytes)) {
+      throw new Error(ENCRYPTED_PDF_ERROR);
+    }
+    throw err;
+  }
   if (doc.isEncrypted) {
     throw new Error(ENCRYPTED_PDF_ERROR);
   }
@@ -170,19 +192,22 @@ export async function compressPdf(
   if (!file) throw new Error('No PDF file provided.');
   const doc = await loadUnencryptedPdf(file);
 
-  // strip metadata
+  // Strip metadata cleanly for medium/high profiles
   if (options?.removeMetadata !== false && (quality === 'medium' || quality === 'high')) {
     doc.setTitle('');
     doc.setAuthor('');
     doc.setSubject('');
     doc.setKeywords([]);
-    doc.setProducer('AnTPDF (https://antpdf.tanmayshinde.com)');
-    doc.setCreator('AnTPDF Client Side Engine');
+    doc.setProducer(quality === 'high' ? '' : 'AnTPDF (https://antpdf.tanmayshinde.com)');
+    doc.setCreator(quality === 'high' ? '' : 'AnTPDF Client Side Engine');
+    if (quality === 'high') {
+      doc.catalog.delete(PDFName.of('Metadata'));
+    }
   }
 
-  // flate compression
+  // Low profile skips object stream re-packing; medium/high use compressed object streams
   const compressedBytes = await doc.save({
-    useObjectStreams: true,
+    useObjectStreams: quality !== 'low',
     addDefaultPage: false,
     updateFieldAppearances: false,
   });
@@ -224,10 +249,20 @@ export async function unlockPdf(
   if (!file) throw new Error('No PDF file provided.');
   const fileBytes = await fileToUint8Array(file);
 
-  const doc = await PDFDocument.load(fileBytes, {
-    ignoreEncryption: true,
-    updateMetadata: false,
-  });
+  let doc: PDFDocument;
+  try {
+    doc = await PDFDocument.load(fileBytes, {
+      ignoreEncryption: true,
+      updateMetadata: false,
+    });
+  } catch (err) {
+    if (hasRawEncryptMarker(fileBytes)) {
+      throw new Error(
+        'This encrypted PDF uses compressed object streams (/ObjStm), which cannot be decrypted in-memory directly.'
+      );
+    }
+    throw err;
+  }
 
   await decryptPdfDocument(doc, password ?? '');
 
@@ -402,11 +437,9 @@ export async function flattenPdf(file: File): Promise<Blob> {
   if (!file) throw new Error('No PDF file provided.');
   const doc = await loadUnencryptedPdf(file);
 
-  try {
+  if (doc.catalog.has(PDFName.of('AcroForm'))) {
     const form = doc.getForm();
     form.flatten();
-  } catch {
-    // flatten guard when document has no AcroForm
   }
 
   const flattenedBytes = await doc.save({ useObjectStreams: true });
@@ -544,13 +577,16 @@ export async function signPdf(
       embeddedImage = await doc.embedJpg(imageBytes);
     }
 
-    const mapped = mapVisualPointToPdfPage(page, placement.x, placement.y, 0);
+    const fitted = embeddedImage.scaleToFit(placement.width, placement.height);
+    const offsetX = placement.x + (placement.width - fitted.width) / 2;
+    const offsetY = placement.y + (placement.height - fitted.height) / 2;
+    const mapped = mapVisualPointToPdfPage(page, offsetX, offsetY, 0);
 
     page.drawImage(embeddedImage, {
       x: mapped.x,
       y: mapped.y,
-      width: placement.width,
-      height: placement.height,
+      width: fitted.width,
+      height: fitted.height,
       rotate: mapped.rotateDeg !== 0 ? degrees(mapped.rotateDeg) : undefined,
     });
   }

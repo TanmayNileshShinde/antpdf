@@ -403,5 +403,15 @@ describe('AnTPDF Core Client-Side Engine Tests', () => {
     const imgPdf = await convertImagesToPdf([fakeJpg]);
     expect((await PDFDocument.load(await imgPdf.arrayBuffer())).getPageCount()).toBe(1);
   });
+
+  it('rejects unencrypted inputs in unlockPdf and flattens cleanly across compress profiles', async () => {
+    const plainFile = await createTestPdfFile('plain.pdf', 1);
+    await expect(unlockPdf(plainFile, '')).rejects.toThrowError('not password-protected');
+
+    const low = await compressPdf(plainFile, 'low');
+    const high = await compressPdf(plainFile, 'high');
+    expect(low).toBeInstanceOf(Blob);
+    expect(high).toBeInstanceOf(Blob);
+  });
 });
 

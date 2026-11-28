@@ -130,11 +130,32 @@ function rc4Process(key: Uint8Array, data: Uint8Array): Uint8Array {
   return out;
 }
 
+const PDF_DOC_EXTENDED_MAP: Record<number, number> = {
+  0x02d8: 0x18, 0x02c7: 0x19, 0x02c6: 0x1a, 0x02d9: 0x1b, 0x02dd: 0x1c,
+  0x02db: 0x1d, 0x02da: 0x1e, 0x02dc: 0x1f, 0x2022: 0x80, 0x2020: 0x81,
+  0x2021: 0x82, 0x2026: 0x83, 0x2014: 0x84, 0x2013: 0x85, 0x0192: 0x86,
+  0x2044: 0x87, 0x2039: 0x88, 0x203a: 0x89, 0x2212: 0x8a, 0x2030: 0x8b,
+  0x201e: 0x8c, 0x201c: 0x8d, 0x201d: 0x8e, 0x2018: 0x8f, 0x2019: 0x90,
+  0x201a: 0x91, 0x2122: 0x92, 0xfb01: 0x93, 0xfb02: 0x94, 0x0141: 0x95,
+  0x0152: 0x96, 0x0160: 0x97, 0x0178: 0x98, 0x017d: 0x99, 0x0131: 0x9a,
+  0x0142: 0x9b, 0x0153: 0x9c, 0x0161: 0x9d, 0x017e: 0x9e, 0x20ac: 0xa0,
+};
+
+function encodePdfDocPassword(password: string): Uint8Array {
+  const bytes = new Uint8Array(password.length);
+  for (let i = 0; i < password.length; i++) {
+    const code = password.charCodeAt(i);
+    if (code <= 0xff) {
+      bytes[i] = code;
+    } else {
+      bytes[i] = PDF_DOC_EXTENDED_MAP[code] ?? (code & 0xff);
+    }
+  }
+  return bytes;
+}
+
 function padPasswordBytes(password: string | Uint8Array): Uint8Array {
-  const bytes =
-    typeof password === 'string'
-      ? Uint8Array.from(password, (c) => c.charCodeAt(0) & 0xff)
-      : password;
+  const bytes = typeof password === 'string' ? encodePdfDocPassword(password) : password;
   const padded = new Uint8Array(32);
   if (bytes.length >= 32) {
     padded.set(bytes.slice(0, 32));
@@ -282,19 +303,27 @@ async function decryptPayload(
   const cipherBuf = new ArrayBuffer(cipher.length);
   new Uint8Array(cipherBuf).set(cipher);
 
-  const cryptoKey = await globalThis.crypto.subtle.importKey(
-    'raw',
-    keyBuf,
-    { name: 'AES-CBC' },
-    false,
-    ['decrypt']
-  );
-  const plainBuf = await globalThis.crypto.subtle.decrypt(
-    { name: 'AES-CBC', iv: ivBuf },
-    cryptoKey,
-    cipherBuf
-  );
-  return new Uint8Array(plainBuf);
+  if (!globalThis.crypto?.subtle) {
+    throw new Error('AES PDF decryption requires a Web Crypto secure context (HTTPS or localhost).');
+  }
+
+  try {
+    const cryptoKey = await globalThis.crypto.subtle.importKey(
+      'raw',
+      keyBuf,
+      { name: 'AES-CBC' },
+      false,
+      ['decrypt']
+    );
+    const plainBuf = await globalThis.crypto.subtle.decrypt(
+      { name: 'AES-CBC', iv: ivBuf },
+      cryptoKey,
+      cipherBuf
+    );
+    return new Uint8Array(plainBuf);
+  } catch {
+    throw new Error('Failed to decrypt AES-protected PDF object payload. Verify your password.');
+  }
 }
 
 function bytesToPdfStringValue(bytes: Uint8Array): string {
@@ -371,7 +400,9 @@ export async function decryptPdfDocument(
   password: string = ''
 ): Promise<void> {
   const trailer = doc.context.trailerInfo as { Encrypt?: unknown; ID?: PDFArray | unknown[] };
-  if (!trailer.Encrypt) return;
+  if (!trailer.Encrypt) {
+    throw new Error('This PDF is not password-protected.');
+  }
 
   const encryptDict = doc.context.lookup(trailer.Encrypt as never);
   if (!(encryptDict instanceof PDFDict)) {
@@ -414,9 +445,9 @@ export async function decryptPdfDocument(
     const resolveMethod = (name: unknown): string => {
       if (!(name instanceof PDFName) || name.asString() === '/Identity') return '/Identity';
       if (cfDict instanceof PDFDict) {
-        const entry = cfDict.get(name);
+        const entry = doc.context.lookup(cfDict.get(name) as never);
         if (entry instanceof PDFDict) {
-          const cfm = entry.get(PDFName.of('CFM'));
+          const cfm = doc.context.lookup(entry.get(PDFName.of('CFM')) as never);
           if (cfm instanceof PDFName) return cfm.asString();
         }
       }
@@ -439,13 +470,14 @@ export async function decryptPdfDocument(
   const ownerEntry = readEntryBytes(oObj);
   const userEntry = readEntryBytes(uObj);
 
-  const idArray = trailer.ID;
-  const firstId =
+  const idArray = doc.context.lookup(trailer.ID as never);
+  const rawFirstId =
     idArray instanceof PDFArray
       ? idArray.get(0)
       : Array.isArray(idArray)
         ? idArray[0]
         : undefined;
+  const firstId = doc.context.lookup(rawFirstId as never);
   const fileId =
     firstId && typeof (firstId as PDFHexString).asBytes === 'function'
       ? (firstId as PDFHexString).asBytes()

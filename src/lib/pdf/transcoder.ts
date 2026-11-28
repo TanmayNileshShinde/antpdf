@@ -113,11 +113,18 @@ export async function convertWordToPdf(
 
   let page = doc.addPage([pageWidth, pageHeight]);
   let y = pageHeight - margin;
+  const ensureSpace = (requiredOffset: number = 40) => {
+    if (y < margin + requiredOffset) {
+      page = doc.addPage([pageWidth, pageHeight]);
+      y = pageHeight - margin;
+    }
+  };
 
   // Wrap title lines so long filenames never overflow the right margin
   const cleanTitle = cleanTextForPdf(file.name.replace(/\.docx?$/i, ''));
   const titleLines = wrapTextLines(cleanTitle, fontBold, 16, contentWidth);
   for (const tLine of titleLines) {
+    ensureSpace(40);
     page.drawText(tLine, {
       x: margin,
       y,
@@ -129,6 +136,7 @@ export async function convertWordToPdf(
   }
   y -= 4;
 
+  ensureSpace(40);
   // divider rule
   page.drawLine({
     start: { x: margin, y },
@@ -147,6 +155,7 @@ export async function convertWordToPdf(
 
     const wrappedLines = wrapTextLines(trimmed, fontRegular, 10.5, contentWidth);
     for (let i = 0; i < wrappedLines.length; i++) {
+      ensureSpace(40);
       page.drawText(wrappedLines[i], {
         x: margin,
         y,
@@ -155,11 +164,6 @@ export async function convertWordToPdf(
         color: rgb(0.15, 0.15, 0.18),
       });
       y -= i === wrappedLines.length - 1 ? 22 : 15;
-
-      if (y < margin + 40) {
-        page = doc.addPage([pageWidth, pageHeight]);
-        y = pageHeight - margin;
-      }
     }
   }
 
@@ -188,7 +192,7 @@ export async function convertPdfToWord(
 
   const loadingTask = pdfjsLib.getDocument({
     data: new Uint8Array(arrayBuffer),
-    disableFontFace: true,
+    disableFontFace: typeof window === 'undefined',
     ...getPdfJsDocumentOptions(),
   });
 

@@ -146,7 +146,7 @@ export async function convertPdfToImages(
 
   const loadingTask = pdfjsLib.getDocument({
     data: new Uint8Array(arrayBuffer),
-    disableFontFace: true,
+    disableFontFace: typeof window === 'undefined',
     ...getPdfJsDocumentOptions(),
   });
 
@@ -293,7 +293,7 @@ export async function renderPdfThumbnails(
 
   const loadingTask = pdfjsLib.getDocument({
     data: new Uint8Array(arrayBuffer),
-    disableFontFace: true,
+    disableFontFace: typeof window === 'undefined',
     ...getPdfJsDocumentOptions(),
   });
 
