@@ -413,5 +413,24 @@ describe('AnTPDF Core Client-Side Engine Tests', () => {
     expect(low).toBeInstanceOf(Blob);
     expect(high).toBeInstanceOf(Blob);
   });
+
+  it('strictly validates parsePageRanges and handles literal /Encrypt text and CropBox offsets', async () => {
+    expect(() => parsePageRanges('1-3-5', 10)).toThrowError('Invalid range');
+    expect(() => parsePageRanges('1.5', 10)).toThrowError('Invalid page number');
+    expect(() => parsePageRanges('2abc', 10)).toThrowError('Invalid page number');
+    expect(() => parsePageRanges('1-3xyz', 10)).toThrowError('Invalid range');
+
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([600, 800]);
+    page.setCropBox(50, 100, 300, 400);
+    doc.setTitle('Guide to /Encrypt in PDFs');
+    const bytes = await doc.save({ useObjectStreams: false });
+    const croppedFile = new File([bytes.buffer as ArrayBuffer], 'cropped.pdf', {
+      type: 'application/pdf',
+    });
+
+    const numbered = await addPageNumbers(croppedFile, { position: 'bottom-right' });
+    expect((await PDFDocument.load(await numbered.arrayBuffer())).getPageCount()).toBe(1);
+  });
 });
 

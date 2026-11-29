@@ -20,19 +20,16 @@ const ENCRYPTED_PDF_ERROR =
 function hasRawEncryptMarker(fileBytes: Uint8Array): boolean {
   const sampleStart = Math.max(0, fileBytes.length - 65536);
   const tail = new TextDecoder('latin1').decode(fileBytes.subarray(sampleStart));
-  if (/\/Encrypt\b/.test(tail)) return true;
+  if (/\/Encrypt\s+\d+\s+\d+\s+R\b/.test(tail)) return true;
   if (fileBytes.length > 65536) {
     const head = new TextDecoder('latin1').decode(fileBytes.subarray(0, 65536));
-    if (/\/Encrypt\b/.test(head)) return true;
+    if (/\/Encrypt\s+\d+\s+\d+\s+R\b/.test(head)) return true;
   }
   return false;
 }
 
 async function loadUnencryptedPdf(file: File): Promise<PDFDocument> {
   const fileBytes = await fileToUint8Array(file);
-  if (hasRawEncryptMarker(fileBytes)) {
-    throw new Error(ENCRYPTED_PDF_ERROR);
-  }
   let doc: PDFDocument;
   try {
     doc = await PDFDocument.load(fileBytes, { ignoreEncryption: true });
@@ -49,19 +46,23 @@ async function loadUnencryptedPdf(file: File): Promise<PDFDocument> {
 }
 
 /**
- * Returns the visual page dimensions accounting for /Rotate (90/270 swap width & height).
+ * Returns the visual crop-box dimensions and origin accounting for /Rotate (90/270 swap width & height).
  */
 function getVisualPageSize(page: PDFPage): {
+  boxX: number;
+  boxY: number;
   origW: number;
   origH: number;
   visualW: number;
   visualH: number;
   rotation: number;
 } {
-  const { width: origW, height: origH } = page.getSize();
+  const { x: boxX, y: boxY, width: origW, height: origH } = page.getCropBox();
   const rotation = ((page.getRotation().angle % 360) + 360) % 360;
   const swapped = rotation === 90 || rotation === 270;
   return {
+    boxX,
+    boxY,
     origW,
     origH,
     visualW: swapped ? origH : origW,
@@ -71,7 +72,8 @@ function getVisualPageSize(page: PDFPage): {
 }
 
 /**
- * Maps visual bottom-left coordinates (vx, vy) and visual CCW angle into unrotated PDF page coordinates.
+ * Maps visual bottom-left coordinates (vx, vy) relative to the visible CropBox
+ * and visual CCW angle into unrotated PDF page coordinates.
  */
 function mapVisualPointToPdfPage(
   page: PDFPage,
@@ -79,18 +81,18 @@ function mapVisualPointToPdfPage(
   vy: number,
   visualAngleDeg: number = 0
 ): { x: number; y: number; rotateDeg: number } {
-  const { origW, origH, rotation } = getVisualPageSize(page);
+  const { boxX, boxY, origW, origH, rotation } = getVisualPageSize(page);
   const rotateDeg = ((rotation + visualAngleDeg) % 360 + 360) % 360;
 
   switch (rotation) {
     case 90:
-      return { x: origW - vy, y: vx, rotateDeg };
+      return { x: boxX + origW - vy, y: boxY + vx, rotateDeg };
     case 180:
-      return { x: origW - vx, y: origH - vy, rotateDeg };
+      return { x: boxX + origW - vx, y: boxY + origH - vy, rotateDeg };
     case 270:
-      return { x: vy, y: origH - vx, rotateDeg };
+      return { x: boxX + vy, y: boxY + origH - vx, rotateDeg };
     default:
-      return { x: vx, y: vy, rotateDeg };
+      return { x: boxX + vx, y: boxY + vy, rotateDeg };
   }
 }
 

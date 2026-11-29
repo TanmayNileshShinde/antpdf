@@ -223,16 +223,23 @@ export async function convertPdfToImages(
         page.cleanup();
       }
     }
+
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+
+    return {
+      pages,
+      zipBlob,
+    };
+  } catch (err) {
+    for (const p of pages) {
+      if (p.dataUrl.startsWith('blob:') && typeof URL !== 'undefined') {
+        URL.revokeObjectURL(p.dataUrl);
+      }
+    }
+    throw err;
   } finally {
     await pdfDoc.destroy();
   }
-
-  const zipBlob = await zip.generateAsync({ type: 'blob' });
-
-  return {
-    pages,
-    zipBlob,
-  };
 }
 
 /**

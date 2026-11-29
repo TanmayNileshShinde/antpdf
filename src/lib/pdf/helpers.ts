@@ -61,11 +61,14 @@ export function parsePageRanges(rangeStr: string, totalPages: number): number[] 
 
   for (const part of parts) {
     if (part.includes('-')) {
-      const [startStr, endStr] = part.split('-');
-      const start = parseInt(startStr, 10);
-      const end = parseInt(endStr, 10);
+      const bounds = part.split('-');
+      if (bounds.length !== 2 || !/^\d+$/.test(bounds[0]) || !/^\d+$/.test(bounds[1])) {
+        throw new Error(`Invalid range specification: "${part}". Example: 1-5`);
+      }
+      const start = Number(bounds[0]);
+      const end = Number(bounds[1]);
 
-      if (isNaN(start) || isNaN(end)) {
+      if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
         throw new Error(`Invalid range specification: "${part}". Example: 1-5`);
       }
       if (start < 1 || end < 1) {
@@ -85,8 +88,11 @@ export function parsePageRanges(rangeStr: string, totalPages: number): number[] 
         }
       }
     } else {
-      const pageNum = parseInt(part, 10);
-      if (isNaN(pageNum)) {
+      if (!/^\d+$/.test(part)) {
+        throw new Error(`Invalid page number: "${part}"`);
+      }
+      const pageNum = Number(part);
+      if (!Number.isSafeInteger(pageNum)) {
         throw new Error(`Invalid page number: "${part}"`);
       }
       if (pageNum < 1) {

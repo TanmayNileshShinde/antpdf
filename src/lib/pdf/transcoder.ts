@@ -202,7 +202,11 @@ export async function convertPdfToWord(
   const docChildren: Paragraph[] = [];
   let firstSnippet = '';
 
-  const cleanTitle = file.name.replace(/\.pdf$/i, '');
+  // Strip illegal XML 1.0 control characters (e.g. NUL, vertical tab) from PDF text streams
+  const sanitizeXmlText = (str: string) =>
+    str.replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g, '');
+
+  const cleanTitle = sanitizeXmlText(file.name.replace(/\.pdf$/i, ''));
   docChildren.push(
     new Paragraph({
       text: cleanTitle,
@@ -248,7 +252,7 @@ export async function convertPdfToWord(
         } else {
           for (const y of sortedY) {
             const lineItems = linesMap.get(y)!.sort((a, b) => a.x - b.x);
-            const lineText = lineItems.map((i) => i.str).join(' ').trim();
+            const lineText = sanitizeXmlText(lineItems.map((i) => i.str).join(' ').trim());
             if (!lineText) continue;
 
             if (!firstSnippet) {
