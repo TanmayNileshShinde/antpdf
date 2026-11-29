@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Grid,
   RotateCw,
@@ -42,16 +42,19 @@ export function OrganizeTool() {
   const [resultBlob, setResultBlob] = useState<Blob | null>(null);
   const [resultName, setResultName] = useState('organized_document.pdf');
   const [error, setError] = useState<string | null>(null);
+  const loadIdRef = useRef(0);
 
   const activeFile = files[0];
 
   const handleFilesChange = async (newFiles: UploadedPdfMeta[]) => {
+    const loadId = ++loadIdRef.current;
     setFiles(newFiles);
     setResultBlob(null);
     setError(null);
 
     if (newFiles.length === 0) {
       setPages([]);
+      setIsLoadingPages(false);
       return;
     }
 
@@ -60,6 +63,7 @@ export function OrganizeTool() {
 
     try {
       const thumbs = await renderPdfThumbnails(file, { scale: 0.45 });
+      if (loadId !== loadIdRef.current) return;
       const initialPages: PageCardItem[] = thumbs.map((thumb: PdfThumbnail, idx: number) => ({
         id: `page-${idx}-${Date.now()}-${Math.random()}`,
         originalIndex: idx,
@@ -68,14 +72,19 @@ export function OrganizeTool() {
       }));
       setPages(initialPages);
     } catch (err: unknown) {
+      if (loadId !== loadIdRef.current) return;
       console.error(err);
+      setFiles([]);
+      setPages([]);
       setError(
         err instanceof Error
           ? err.message
           : 'Failed to render PDF page thumbnails for visual organization.'
       );
     } finally {
-      setIsLoadingPages(false);
+      if (loadId === loadIdRef.current) {
+        setIsLoadingPages(false);
+      }
     }
   };
 
@@ -297,6 +306,7 @@ export function OrganizeTool() {
                     onDragStart={() => handleDragStart(index)}
                     onDragOver={(e) => handleDragOver(e, index)}
                     onDrop={() => handleDrop(index)}
+                    onDragEnd={() => setDraggedIndex(null)}
                     className={`group relative p-3 rounded-2xl bg-white dark:bg-neutral-900 border transition-all select-none shadow-xs flex flex-col justify-between cursor-grab active:cursor-grabbing ${
                       draggedIndex === index
                         ? 'opacity-40 border-dashed border-emerald-500 scale-95'

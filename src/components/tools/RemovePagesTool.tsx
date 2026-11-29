@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Trash2,
   CheckCircle2,
@@ -31,10 +31,12 @@ export function RemovePagesTool() {
   const [resultBlob, setResultBlob] = useState<Blob | null>(null);
   const [resultName, setResultName] = useState('sanitized_document.pdf');
   const [error, setError] = useState<string | null>(null);
+  const loadIdRef = useRef(0);
 
   const activeFile = files[0];
 
   const handleFilesChange = async (newFiles: UploadedPdfMeta[]) => {
+    const loadId = ++loadIdRef.current;
     setFiles(newFiles);
     setResultBlob(null);
     setError(null);
@@ -43,6 +45,7 @@ export function RemovePagesTool() {
 
     if (newFiles.length === 0) {
       setPages([]);
+      setIsLoadingPages(false);
       return;
     }
 
@@ -51,16 +54,22 @@ export function RemovePagesTool() {
 
     try {
       const thumbs = await renderPdfThumbnails(file, { scale: 0.45 });
+      if (loadId !== loadIdRef.current) return;
       setPages(thumbs);
     } catch (err: unknown) {
+      if (loadId !== loadIdRef.current) return;
       console.error(err);
+      setFiles([]);
+      setPages([]);
       setError(
         err instanceof Error
           ? err.message
           : 'Failed to render PDF page thumbnails for visual removal.'
       );
     } finally {
-      setIsLoadingPages(false);
+      if (loadId === loadIdRef.current) {
+        setIsLoadingPages(false);
+      }
     }
   };
 

@@ -61,7 +61,7 @@ export function SignPdfTool() {
 
   // drag state
   const [isDragging, setIsDragging] = useState(false);
-  const [dragOffset, setDragOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const dragOffsetRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
 
   // canvas refs
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -74,12 +74,14 @@ export function SignPdfTool() {
   const [resultBlob, setResultBlob] = useState<Blob | null>(null);
   const [resultName, setResultName] = useState('signed_document.pdf');
   const [error, setError] = useState<string | null>(null);
+  const loadIdRef = useRef(0);
 
   const activeFile = files[0];
   const currentPage = pages[currentPageIndex];
 
   // handle file
   const handleFilesChange = async (newFiles: UploadedPdfMeta[]) => {
+    const loadId = ++loadIdRef.current;
     setFiles(newFiles);
     setResultBlob(null);
     setError(null);
@@ -88,6 +90,7 @@ export function SignPdfTool() {
 
     if (newFiles.length === 0) {
       setPages([]);
+      setIsLoadingPages(false);
       return;
     }
 
@@ -96,16 +99,22 @@ export function SignPdfTool() {
 
     try {
       const thumbs = await renderPdfThumbnails(file, { scale: 0.8 });
+      if (loadId !== loadIdRef.current) return;
       setPages(thumbs);
     } catch (err: unknown) {
+      if (loadId !== loadIdRef.current) return;
       console.error(err);
+      setFiles([]);
+      setPages([]);
       setError(
         err instanceof Error
           ? err.message
           : 'Failed to load PDF pages for signing studio.'
       );
     } finally {
-      setIsLoadingPages(false);
+      if (loadId === loadIdRef.current) {
+        setIsLoadingPages(false);
+      }
     }
   };
 
@@ -163,13 +172,13 @@ export function SignPdfTool() {
   };
 
   const clearCanvas = () => {
+    setHasDrawn(false);
+    setActiveSignatureUrl(null);
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-    setHasDrawn(false);
-    setActiveSignatureUrl(null);
   };
 
   const saveCanvasAsActiveSignature = () => {
@@ -188,7 +197,10 @@ export function SignPdfTool() {
   ];
 
   const handleApplyTyped = (text: string, styleIdx: number, color: string) => {
-    if (!text.trim()) return;
+    if (!text.trim()) {
+      setActiveSignatureUrl(null);
+      return;
+    }
     const canvas = document.createElement('canvas');
     canvas.width = 450;
     canvas.height = 140;
@@ -273,7 +285,7 @@ export function SignPdfTool() {
   const startDragAt = (clientX: number, clientY: number, id: string) => {
     setSelectedPlacementId(id);
     setIsDragging(true);
-    setDragOffset({ x: clientX, y: clientY });
+    dragOffsetRef.current = { x: clientX, y: clientY };
   };
 
   const handleMouseDownOnSig = (e: React.MouseEvent, id: string) => {
@@ -292,8 +304,9 @@ export function SignPdfTool() {
     const rect = previewContainerRef.current?.getBoundingClientRect();
     if (!rect || rect.width <= 0 || rect.height <= 0) return;
 
-    const deltaX = (clientX - dragOffset.x) / rect.width;
-    const deltaY = (clientY - dragOffset.y) / rect.height;
+    const deltaX = (clientX - dragOffsetRef.current.x) / rect.width;
+    const deltaY = (clientY - dragOffsetRef.current.y) / rect.height;
+    dragOffsetRef.current = { x: clientX, y: clientY };
 
     setPlacements((prev) =>
       prev.map((sig) => {
@@ -303,8 +316,6 @@ export function SignPdfTool() {
         return { ...sig, normX: newX, normY: newY };
       })
     );
-
-    setDragOffset({ x: clientX, y: clientY });
   };
 
   const handleMouseMovePreview = (e: React.MouseEvent<HTMLDivElement>) => {

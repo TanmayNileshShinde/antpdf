@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { FileText, X, Plus, AlertCircle, FileUp, ShieldCheck } from 'lucide-react';
 import { formatBytes, getPdfPageCount } from '@/lib/pdf';
 
@@ -31,6 +31,11 @@ export function FileDropzone({
   description = 'or browse files from your computer',
 }: FileDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const filesRef = useRef(files);
+  useEffect(() => {
+    filesRef.current = files;
+  }, [files]);
+  const processIdRef = useRef(0);
   const [isDragOver, setIsDragOver] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -57,6 +62,7 @@ export function FileDropzone({
   };
 
   const processFiles = async (fileList: FileList | File[]) => {
+    const processId = ++processIdRef.current;
     setErrorMsg(null);
     const newItems: UploadedPdfMeta[] = [];
 
@@ -81,6 +87,8 @@ export function FileDropzone({
         // encryption fallback
       }
 
+      if (processId !== processIdRef.current) return;
+
       newItems.push({
         file,
         name: file.name,
@@ -89,8 +97,10 @@ export function FileDropzone({
       });
     }
 
+    if (processId !== processIdRef.current) return;
+
     if (multiple) {
-      const merged = [...files, ...newItems].slice(0, maxFiles);
+      const merged = [...filesRef.current, ...newItems].slice(0, maxFiles);
       onFilesChange(merged);
     } else {
       if (newItems.length > 0) {

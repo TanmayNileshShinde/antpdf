@@ -11,7 +11,7 @@ export function PageNumberTool() {
   const [files, setFiles] = useState<UploadedPdfMeta[]>([]);
   const [position, setPosition] = useState<PageNumberPosition>('bottom-right');
   const [format, setFormat] = useState<PageNumberFormat>('page-x-of-y');
-  const [startFrom, setStartFrom] = useState<number>(1);
+  const [startFromInput, setStartFromInput] = useState<string>('1');
   const fontSize = 10;
   const [isProcessing, setIsProcessing] = useState(false);
   const [resultBlob, setResultBlob] = useState<Blob | null>(null);
@@ -29,7 +29,7 @@ export function PageNumberTool() {
       const numbered = await addPageNumbers(activeFile.file, {
         position,
         format,
-        startFrom: Number(startFrom) || 1,
+        startFrom: Math.max(1, parseInt(startFromInput, 10) || 1),
         fontSize: Number(fontSize) || 10,
       });
       setResultBlob(numbered);
@@ -131,8 +131,9 @@ export function PageNumberTool() {
                   <input
                     type="number"
                     min="1"
-                    value={startFrom}
-                    onChange={(e) => setStartFrom(Math.max(1, parseInt(e.target.value) || 1))}
+                    value={startFromInput}
+                    onChange={(e) => setStartFromInput(e.target.value)}
+                    onBlur={() => setStartFromInput(String(Math.max(1, parseInt(startFromInput, 10) || 1)))}
                     className="w-full px-3.5 py-2 rounded-xl border border-neutral-300/80 dark:border-neutral-800 bg-white dark:bg-neutral-900/90 text-neutral-900 dark:text-neutral-100 font-mono text-xs focus:outline-none focus:border-neutral-900 dark:focus:border-neutral-400 transition-all"
                   />
                 </div>
